@@ -106,6 +106,36 @@ export interface PhaseOneMarketChartPriceLine {
   kind?: PhaseOneMarketChartPriceLineKind;
 }
 
+export type PhaseOneMarketChartDrawing =
+  | {
+      id: string;
+      kind: "horizontal-line";
+      price: number;
+      title?: string;
+      color?: string;
+      lineWidth?: number;
+      visible?: boolean;
+    }
+  | {
+      id: string;
+      kind: "trend-line";
+      startTime: number;
+      startPrice: number;
+      endTime: number;
+      endPrice: number;
+      title?: string;
+      color?: string;
+      lineWidth?: number;
+      visible?: boolean;
+    };
+
+export type PhaseOneMarketChartClickEvent = Readonly<{
+  time: number | null;
+  price: number | null;
+  close: number | null;
+  paneIndex: number | null;
+}>;
+
 export interface PhaseOneMarketChartSurfaceModel {
   symbol: string;
   timeframeLabel: string;
@@ -116,6 +146,7 @@ export interface PhaseOneMarketChartSurfaceModel {
   overlayLine?: readonly PhaseOneLineData[];
   overlayLines?: readonly PhaseOneMarketChartOverlayLine[];
   priceLines?: readonly PhaseOneMarketChartPriceLine[];
+  drawings?: readonly PhaseOneMarketChartDrawing[];
   markers?: readonly PhaseOneSeriesMarker[];
   indicatorPanes?: readonly PhaseOneMarketChartSurfaceIndicatorPane[];
   statusLabel?: string;
@@ -133,6 +164,28 @@ export function resolvePhaseOneMarketChartPriceLines(
   return (model.priceLines ?? []).filter(
     (line) => typeof line.id === "string" && line.id.trim() !== "" && Number.isFinite(line.price),
   );
+}
+
+export function resolvePhaseOneMarketChartDrawings(
+  model: PhaseOneMarketChartSurfaceModel,
+): readonly PhaseOneMarketChartDrawing[] {
+  return (model.drawings ?? []).filter((drawing) => {
+    if (typeof drawing.id !== "string" || drawing.id.trim() === "") {
+      return false;
+    }
+    if (drawing.visible === false) {
+      return false;
+    }
+    if (drawing.kind === "horizontal-line") {
+      return Number.isFinite(drawing.price);
+    }
+    return (
+      Number.isFinite(drawing.startTime) &&
+      Number.isFinite(drawing.startPrice) &&
+      Number.isFinite(drawing.endTime) &&
+      Number.isFinite(drawing.endPrice)
+    );
+  });
 }
 
 export function resolvePhaseOneMarketChartSurfaceMarkers(

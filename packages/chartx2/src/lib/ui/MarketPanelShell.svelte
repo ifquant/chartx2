@@ -70,34 +70,36 @@
 
   .side-tabs {
     display: flex;
-    border-bottom: 1px solid #8f9aa1;
-    background: #e4eaec;
+    border-bottom: 1px solid var(--chartx-border, #8f9aa1);
+    background: var(--chartx-surface-pane, #e4eaec);
   }
 
   .side-tabs button {
     flex: 1;
     display: grid;
     place-items: center;
-    border-right: 1px solid #c3cdd2;
+    border-right: 1px solid var(--chartx-border, #c3cdd2);
     border-top: 0;
     border-left: 0;
     border-bottom: 0;
     background: transparent;
+    color: var(--chartx-text-muted, #33434b);
     font-weight: 800;
+    cursor: pointer;
   }
 
   .side-tabs .active {
-    background: #fff;
-    color: #0f5964;
+    background: var(--chartx-surface-elevated, #fff);
+    color: var(--chartx-focus, #0f5964);
   }
 
   .ladder {
     display: grid;
     grid-template-columns: 1fr 0.9fr 1fr;
     align-content: start;
-    background: #101719;
-    color: #dbe5e8;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--chartx-surface-canvas, #101719);
+    color: var(--chartx-text-primary, #dbe5e8);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
     font-size: 10px;
     overflow: hidden;
   }
@@ -112,8 +114,8 @@
   .profile-grid {
     display: grid;
     align-content: start;
-    background: #101719;
-    color: #dbe5e8;
+    background: var(--chartx-surface-canvas, #101719);
+    color: var(--chartx-text-primary, #dbe5e8);
     font-size: 11px;
     padding: 8px;
     gap: 6px;
@@ -125,11 +127,11 @@
     grid-template-columns: 1fr auto;
     gap: 8px;
     padding-bottom: 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--chartx-border, rgba(255, 255, 255, 0.08));
   }
 
   .profile-row span {
-    color: #93a7ad;
+    color: var(--chartx-text-muted, #93a7ad);
     font-weight: 700;
   }
 
@@ -138,10 +140,10 @@
   }
 
   .red {
-    color: #e06b5f;
+    color: var(--chartx-market-positive, #e06b5f);
   }
 
   .green {
-    color: #56b987;
+    color: var(--chartx-market-negative, #56b987);
   }
 </style>

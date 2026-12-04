@@ -49,6 +49,50 @@ export const DEFAULT_CHARTX_VISUAL_THEME: ChartxVisualTheme = Object.freeze({
   metrics: Object.freeze({ controlHeight: "28px", rowHeight: "26px", radius: "4px" }),
 });
 
+/** High-density dark trading terminal theme preset (red-up / green-down ready). */
+export const DARK_TERMINAL_CHARTX_VISUAL_THEME: ChartxVisualTheme = Object.freeze({
+  revision: "dark-terminal-v1",
+  colors: Object.freeze({
+    surface: "#0b0e14",
+    paneSurface: "#131722",
+    elevatedSurface: "#1c212e",
+    border: "#222631",
+    text: "#e6eaf2",
+    mutedText: "#7f8799",
+    grid: "rgba(127, 135, 153, 0.12)",
+    axisText: "#7f8799",
+    axisLabelBackground: "#1c212e",
+    axisLabelBorder: "#2b3245",
+    axisActiveBackground: "#2962ff",
+    axisActiveText: "#ffffff",
+    crosshair: "rgba(230, 234, 242, 0.45)",
+    paneLegendBackground: "rgba(19, 23, 34, 0.88)",
+    paneLegendBorder: "#222631",
+    paneLegendText: "#cbd5e1",
+    magnetTagBackground: "#2962ff",
+    magnetTagBorder: "#2962ff",
+    magnetTagText: "#ffffff",
+    defaultMarker: "#2962ff",
+    focus: "#2962ff",
+    selection: "rgba(41, 98, 255, 0.22)",
+    positive: "#f23645",
+    negative: "#089981",
+    bid: "#f23645",
+    ask: "#089981",
+    primarySeries: "#38bdf8",
+    secondarySeries: "#f59e0b",
+    warning: "#f59e0b",
+    error: "#ef4444",
+    info: "#38bdf8",
+  }),
+  typography: Object.freeze({
+    uiFont: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', sans-serif",
+    numericFont: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    fontSize: "12px",
+  }),
+  metrics: Object.freeze({ controlHeight: "26px", rowHeight: "24px", radius: "3px" }),
+});
+
 export const CHARTX_VISUAL_CSS_VARIABLES = Object.freeze({
   surface: "--chartx-surface-canvas", paneSurface: "--chartx-surface-pane",
   elevatedSurface: "--chartx-surface-elevated", border: "--chartx-border",

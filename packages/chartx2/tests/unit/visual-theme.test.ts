@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   CHARTX_VISUAL_CSS_VARIABLES,
+  DARK_TERMINAL_CHARTX_VISUAL_THEME,
   DEFAULT_CHARTX_VISUAL_THEME,
   createChartxVisualProvider,
   mergeChartxMessages,
@@ -116,5 +117,15 @@ describe("chartx2 visual contract", () => {
     // Keep handles alive to prove applyVisualTheme did not replace or remove them.
     expect(themedPriceLine).toBeDefined();
     expect(explicitPriceLine).toBeDefined();
+  });
+
+  it("exports DARK_TERMINAL_CHARTX_VISUAL_THEME with dark terminal surface and China red-up/green-down roles", () => {
+    expect(DARK_TERMINAL_CHARTX_VISUAL_THEME.colors.surface).toBe("#0b0e14");
+    expect(DARK_TERMINAL_CHARTX_VISUAL_THEME.colors.paneSurface).toBe("#131722");
+    expect(DARK_TERMINAL_CHARTX_VISUAL_THEME.colors.positive).toBe("#f23645");
+    expect(DARK_TERMINAL_CHARTX_VISUAL_THEME.colors.negative).toBe("#089981");
+    const css = serializeChartxVisualThemeStyle(DARK_TERMINAL_CHARTX_VISUAL_THEME);
+    expect(css).toContain("--chartx-surface-canvas: #0b0e14");
+    expect(css).toContain("--chartx-border: #222631");
   });
 });

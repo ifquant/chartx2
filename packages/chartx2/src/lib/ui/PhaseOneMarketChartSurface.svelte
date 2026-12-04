@@ -5,11 +5,14 @@
     createChartxPhaseOneChart,
     type PhaseOneCandlestickSeriesApi,
     type PhaseOneChartApi,
+    type PhaseOneClickEvent,
     type PhaseOneCrosshairMoveEvent,
     type PhaseOneHistogramSeriesApi,
+    type PhaseOneHorizontalLineDrawingApi,
     type PhaseOneLineSeriesApi,
     type PhaseOneMarkerGeometrySnapshot,
     type PhaseOnePriceLineApi,
+    type PhaseOneTrendLineDrawingApi,
     type PhaseOneVolumeData,
     type PhaseOneVolumeSeriesApi,
   } from "../public/market";
@@ -28,12 +31,14 @@
     normalizePhaseOneMarketChartSurfaceLayout,
     resolvePhaseOneMarketChartActiveDataLength,
     resolvePhaseOneMarketChartDisplayMode,
+    resolvePhaseOneMarketChartDrawings,
     resolvePhaseOneMarketChartIndicatorPanes,
     resolvePhaseOneMarketChartOverlayLines,
     resolvePhaseOneMarketChartPriceLines,
     resolvePhaseOneMarketChartReadoutMode,
     resolvePhaseOneMarketChartSurfaceMarkers,
     resolvePhaseOneMarketChartVirtualRange,
+    type PhaseOneMarketChartClickEvent,
     type PhaseOneMarketChartSurfaceChrome,
     type PhaseOneMarketChartSurfaceDensity,
     type PhaseOneMarketChartSurfaceModel,
@@ -85,6 +90,7 @@
     onMountLifecycleReceipt?: (receipt: PhaseOneMarketChartMountLifecycleReceiptV1) => void;
     onTimeFocusCompletion?: (completion: PhaseOneMarketChartTimeFocusCompletionV1) => void;
     onMarkerActivate?: (event: PhaseOneMarketChartMarkerActivationEventV1) => void;
+    onChartClick?: (event: PhaseOneMarketChartClickEvent) => void;
     readoutActions?: Snippet;
     rightDock?: Snippet;
     theme?: ChartxVisualTheme;
@@ -107,6 +113,7 @@
     onMountLifecycleReceipt,
     onTimeFocusCompletion,
     onMarkerActivate,
+    onChartClick,
     readoutActions,
     rightDock,
     theme,
@@ -125,6 +132,7 @@
   let volumeSeries: PhaseOneVolumeSeriesApi | null = null;
   let indicatorSeries = $state<Array<PhaseOneVolumeSeriesApi | PhaseOneHistogramSeriesApi | PhaseOneLineSeriesApi>>([]);
   let activePriceLineHandles: PhaseOnePriceLineApi[] = [];
+  let activeDrawingHandles: Array<PhaseOneHorizontalLineDrawingApi | PhaseOneTrendLineDrawingApi> = [];
   let teardownCrosshair: (() => void) | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let mounted = false;
@@ -222,7 +230,47 @@
     volumeSeries = null;
     indicatorSeries = [];
     activePriceLineHandles = [];
+    activeDrawingHandles = [];
     activeGenerationAxisReady = false;
+  }
+
+  function clearActiveDrawings(): void {
+    for (const handle of activeDrawingHandles) {
+      handle.remove();
+    }
+    activeDrawingHandles = [];
+  }
+
+  function syncDrawings(): void {
+    clearActiveDrawings();
+    if (chart === null) {
+      return;
+    }
+    for (const drawing of resolvePhaseOneMarketChartDrawings(model)) {
+      if (drawing.kind === "horizontal-line") {
+        activeDrawingHandles.push(
+          chart.addHorizontalLineDrawing(undefined, {
+            price: drawing.price,
+            title: drawing.title,
+            color: drawing.color ?? visualTheme.colors.primarySeries,
+            lineWidth: drawing.lineWidth ?? 1,
+            visible: true,
+          }),
+        );
+      } else {
+        activeDrawingHandles.push(
+          chart.addTrendLineDrawing(undefined, {
+            startTime: drawing.startTime,
+            startPrice: drawing.startPrice,
+            endTime: drawing.endTime,
+            endPrice: drawing.endPrice,
+            color: drawing.color ?? visualTheme.colors.secondarySeries,
+            lineWidth: drawing.lineWidth ?? 1,
+            visible: true,
+          }),
+        );
+      }
+    }
   }
 
   function clearActivePriceLines(): void {
@@ -582,6 +630,9 @@
       markerTooltip = null;
       return;
     }
+    const avgPt = event.time === null
+      ? undefined
+      : model.intradayTimeshare?.points.find((point) => point.time === event.time)?.averagePrice;
     readout = {
       time: event.formatted.time,
       open: event.formatted.open,
@@ -589,7 +640,10 @@
       low: event.formatted.low,
       close: event.formatted.close,
       price: event.formatted.price,
-      averagePrice: "--",
+      averagePrice:
+        avgPt === undefined
+          ? "--"
+          : (model.priceFormatter ? model.priceFormatter(avgPt) : avgPt.toFixed(2)),
       volume: resolveReadoutVolume(event),
     };
     readoutTooltip = event.point === null
@@ -664,6 +718,7 @@
       timesharePriceSeries.setData(points.map(({ time, price }) => ({ time, value: price })));
       timesharePriceSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
       syncPriceLines(timesharePriceSeries);
+      syncDrawings();
       timeshareAverageSeries?.setData(
         points.flatMap((point) =>
           point.averagePrice === undefined ? [] : [{ time: point.time, value: point.averagePrice }],
@@ -699,6 +754,7 @@
     candleSeries.setData(model.bars);
     candleSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
     syncPriceLines(candleSeries);
+    syncDrawings();
     for (const [index, line] of resolvePhaseOneMarketChartOverlayLines(model).entries()) {
       overlaySeries[index]?.setData(line.data);
     }
@@ -839,13 +895,25 @@
     const handleCrosshair = (event: PhaseOneCrosshairMoveEvent) => {
       applyReadout(event);
     };
+    const handleClick = (event: PhaseOneClickEvent) => {
+      onChartClick?.(
+        Object.freeze({
+          time: event.time,
+          price: event.price,
+          close: event.close,
+          paneIndex: event.paneIndex,
+        }),
+      );
+    };
     const handleMarkerGeometry = (snapshot: PhaseOneMarkerGeometrySnapshot) => {
       markerGeometrySnapshot = snapshot;
     };
     chart.subscribeCrosshairMove(handleCrosshair);
+    chart.subscribeClick(handleClick);
     chart.subscribeMarkerGeometry(handleMarkerGeometry);
     teardownCrosshair = () => {
       chart?.unsubscribeCrosshairMove(handleCrosshair);
+      chart?.unsubscribeClick(handleClick);
       chart?.unsubscribeMarkerGeometry(handleMarkerGeometry);
       teardownCrosshair = null;
     };
@@ -998,6 +1066,8 @@
   data-phase-one-market-chart-surface-readout-position={layout.readoutPosition}
   data-phase-one-market-chart-surface-right-dock-mode={layout.rightDockMode}
   data-price-line-count={resolvedPriceLines.length}
+  data-drawing-count={resolvePhaseOneMarketChartDrawings(model).length}
+  data-display-mode={resolvePhaseOneMarketChartDisplayMode(model)}
   data-chartx-theme-revision={visualTheme.revision}
   style={explicitThemeStyle}
 >

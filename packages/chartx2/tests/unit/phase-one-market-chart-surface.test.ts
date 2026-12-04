@@ -6,6 +6,7 @@ import {
   normalizePhaseOneMarketChartSurfaceLayout,
   resolvePhaseOneMarketChartActiveDataLength,
   resolvePhaseOneMarketChartDisplayMode,
+  resolvePhaseOneMarketChartDrawings,
   resolvePhaseOneMarketChartIndicatorPanes,
   resolvePhaseOneMarketChartOverlayLines,
   resolvePhaseOneMarketChartPriceLines,
@@ -331,5 +332,23 @@ describe("phase one market chart surface model", () => {
       )?.nearStart,
     ).toBe(true);
     expect(resolvePhaseOneMarketChartVirtualRange({ from: 0, to: 10 }, 20, { enabled: false })).toBeNull();
+  });
+
+  it("filters and resolves visible horizontal-line and trend-line drawings cleanly", () => {
+    const model: PhaseOneMarketChartSurfaceModel = {
+      symbol: "rb2510",
+      timeframeLabel: "5m",
+      bars: [{ time: 100, open: 3500, high: 3520, low: 3490, close: 3510 }],
+      drawings: [
+        { id: "h-1", kind: "horizontal-line", price: 3515, title: "支撑位", visible: true },
+        { id: "h-hidden", kind: "horizontal-line", price: 3490, visible: false },
+        { id: "h-nan", kind: "horizontal-line", price: Number.NaN },
+        { id: "t-1", kind: "trend-line", startTime: 100, startPrice: 3500, endTime: 200, endPrice: 3520 },
+        { id: "", kind: "trend-line", startTime: 100, startPrice: 3500, endTime: 200, endPrice: 3520 },
+      ],
+    };
+    const resolved = resolvePhaseOneMarketChartDrawings(model);
+    expect(resolved).toHaveLength(2);
+    expect(resolved.map((d) => d.id)).toEqual(["h-1", "t-1"]);
   });
 });

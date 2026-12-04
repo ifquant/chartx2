@@ -9,6 +9,7 @@
     type PhaseOneHistogramSeriesApi,
     type PhaseOneLineSeriesApi,
     type PhaseOneMarkerGeometrySnapshot,
+    type PhaseOnePriceLineApi,
     type PhaseOneVolumeData,
     type PhaseOneVolumeSeriesApi,
   } from "../public/market";
@@ -29,6 +30,7 @@
     resolvePhaseOneMarketChartDisplayMode,
     resolvePhaseOneMarketChartIndicatorPanes,
     resolvePhaseOneMarketChartOverlayLines,
+    resolvePhaseOneMarketChartPriceLines,
     resolvePhaseOneMarketChartReadoutMode,
     resolvePhaseOneMarketChartSurfaceMarkers,
     resolvePhaseOneMarketChartVirtualRange,
@@ -122,6 +124,7 @@
   let timeshareBaselineSeries: PhaseOneLineSeriesApi | null = null;
   let volumeSeries: PhaseOneVolumeSeriesApi | null = null;
   let indicatorSeries = $state<Array<PhaseOneVolumeSeriesApi | PhaseOneHistogramSeriesApi | PhaseOneLineSeriesApi>>([]);
+  let activePriceLineHandles: PhaseOnePriceLineApi[] = [];
   let teardownCrosshair: (() => void) | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let mounted = false;
@@ -189,6 +192,7 @@
   const readoutMode = $derived(resolvePhaseOneMarketChartReadoutMode(model));
   const activeDataLength = $derived(resolvePhaseOneMarketChartActiveDataLength(model));
   const resolvedMarkers = $derived(resolvePhaseOneMarketChartSurfaceMarkers(model));
+  const resolvedPriceLines = $derived(resolvePhaseOneMarketChartPriceLines(model));
   const visibleMarkers = $derived(resolvedMarkers.filter((marker) =>
     markerGeometrySnapshot.markers.some((geometry) =>
       geometry.paneId === "primary"
@@ -217,7 +221,40 @@
     timeshareBaselineSeries = null;
     volumeSeries = null;
     indicatorSeries = [];
+    activePriceLineHandles = [];
     activeGenerationAxisReady = false;
+  }
+
+  function clearActivePriceLines(): void {
+    for (const handle of activePriceLineHandles) {
+      handle.remove();
+    }
+    activePriceLineHandles = [];
+  }
+
+  function syncPriceLines(target: PhaseOneCandlestickSeriesApi | PhaseOneLineSeriesApi | null): void {
+    clearActivePriceLines();
+    if (target === null) {
+      return;
+    }
+    for (const line of resolvePhaseOneMarketChartPriceLines(model)) {
+      const defaultColor =
+        line.kind === "position"
+          ? visualTheme.colors.warning
+          : line.kind === "order"
+            ? visualTheme.colors.info
+            : line.kind === "limit"
+              ? visualTheme.colors.mutedText
+              : visualTheme.colors.primarySeries;
+      activePriceLineHandles.push(
+        target.createPriceLine({
+          price: line.price,
+          color: line.color ?? defaultColor,
+          lineWidth: line.lineWidth ?? 1,
+          title: line.title,
+        }),
+      );
+    }
   }
 
   function currentDataIdentityKey(): string | undefined {
@@ -626,6 +663,7 @@
 
       timesharePriceSeries.setData(points.map(({ time, price }) => ({ time, value: price })));
       timesharePriceSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
+      syncPriceLines(timesharePriceSeries);
       timeshareAverageSeries?.setData(
         points.flatMap((point) =>
           point.averagePrice === undefined ? [] : [{ time: point.time, value: point.averagePrice }],
@@ -660,6 +698,7 @@
     }
     candleSeries.setData(model.bars);
     candleSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
+    syncPriceLines(candleSeries);
     for (const [index, line] of resolvePhaseOneMarketChartOverlayLines(model).entries()) {
       overlaySeries[index]?.setData(line.data);
     }
@@ -958,6 +997,7 @@
   data-phase-one-market-chart-surface-density={layout.density}
   data-phase-one-market-chart-surface-readout-position={layout.readoutPosition}
   data-phase-one-market-chart-surface-right-dock-mode={layout.rightDockMode}
+  data-price-line-count={resolvedPriceLines.length}
   data-chartx-theme-revision={visualTheme.revision}
   style={explicitThemeStyle}
 >

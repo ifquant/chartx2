@@ -3,6 +3,7 @@
     resolveOrderBookLadderModel,
     type OrderBookLadderModel,
     type OrderBookLadderResolvedRow,
+    type OrderBookLadderRowSide,
   } from "../public/order-book-ladder-surface";
 
   const EMPTY_MODEL: OrderBookLadderModel = {
@@ -14,18 +15,22 @@
 
   type Props = {
     model?: OrderBookLadderModel;
+    onSelectPrice?: (price: number, side: OrderBookLadderRowSide) => void;
   };
 
-  let { model = EMPTY_MODEL }: Props = $props();
+  let { model = EMPTY_MODEL, onSelectPrice }: Props = $props();
   const resolved = $derived(resolveOrderBookLadderModel(model));
 
   function rowClass(row: OrderBookLadderResolvedRow): string {
     return [
       "ladder-row",
       row.side,
+      onSelectPrice ? "interactive" : "",
       row.isBestBid ? "best-bid" : "",
       row.isBestAsk ? "best-ask" : "",
       row.isLastPrice ? "last-price" : "",
+      row.isPositionPrice ? "position-price" : "",
+      row.workingOrderQty > 0 ? "has-working" : "",
     ].filter(Boolean).join(" ");
   }
 </script>
@@ -45,12 +50,33 @@
       <div class="head price">价格</div>
       <div class="head">买量</div>
       {#each resolved.rows as row (row.price)}
-        <div class={rowClass(row)}>
+        <div
+          class={rowClass(row)}
+          role="row"
+          tabindex={onSelectPrice ? 0 : undefined}
+          data-ladder-price={row.price}
+          data-ladder-side={row.side}
+          onclick={() => onSelectPrice?.(row.price, row.side)}
+          onkeydown={(event) => {
+            if (onSelectPrice && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              onSelectPrice(row.price, row.side);
+            }
+          }}
+        >
           <span class="cell ask-cell">
             <i style={`width: ${row.askPercent}%`}></i>
+            {#if row.workingOrderQty > 0}
+              <em class="work-tag" title="本账户挂单">挂{row.workingOrderQty}</em>
+            {/if}
             <b>{row.askSizeLabel}</b>
           </span>
-          <strong class="cell price-cell">{row.priceLabel}</strong>
+          <strong class="cell price-cell">
+            {#if row.isPositionPrice}
+              <em class="pos-tag" title="持仓均价">持</em>
+            {/if}
+            {row.priceLabel}
+          </strong>
           <span class="cell bid-cell">
             <i style={`width: ${row.bidPercent}%`}></i>
             <b>{row.bidSizeLabel}</b>
@@ -66,11 +92,12 @@
     min-width: 0;
     min-height: 0;
     display: grid;
-    grid-template-rows: 28px minmax(0, 1fr);
-    background: #101719;
-    color: #dbe5e8;
+    grid-template-rows: 26px minmax(0, 1fr);
+    background: var(--chartx-surface-canvas, #0b0e14);
+    color: var(--chartx-text-primary, #e6eaf2);
     overflow: hidden;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
   }
 
   header {
@@ -208,5 +235,41 @@
     border-radius: 999px;
     background: #f5c15c;
     content: "";
+  }
+
+  .ladder-row.interactive .cell {
+    cursor: pointer;
+  }
+
+  .ladder-row.interactive:hover .cell {
+    background: rgba(41, 98, 255, 0.16);
+  }
+
+  .position-price .price-cell {
+    box-shadow: inset 0 0 0 1px rgba(245, 193, 92, 0.75);
+  }
+
+  .pos-tag,
+  .work-tag {
+    position: relative;
+    z-index: 2;
+    font-style: normal;
+    font-size: 9px;
+    line-height: 12px;
+    padding: 0 3px;
+    border-radius: 2px;
+    margin-right: 3px;
+    font-weight: 700;
+  }
+
+  .pos-tag {
+    background: rgba(245, 193, 92, 0.24);
+    color: #fbbf24;
+  }
+
+  .work-tag {
+    background: rgba(41, 98, 255, 0.28);
+    color: #93c5fd;
+    margin-left: 3px;
   }
 </style>

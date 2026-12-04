@@ -100,4 +100,28 @@ describe("order book ladder surface model", () => {
     expect(resolved.lastPriceLabel).toBe("4000.2");
     expect(resolved.rows[0].priceLabel).toBe("4000.2");
   });
+
+  it("annotates working order quantities and position price rows within tick tolerance", () => {
+    const resolved = resolveOrderBookLadderModel({
+      symbol: "rb2510",
+      depthMode: "level-5",
+      lastPrice: 3520,
+      priceTick: 1,
+      positionPrice: 3519.1,
+      workingOrders: [
+        { price: 3521, qty: 2, side: "sell" },
+        { price: 3521, qty: 1, side: "sell" },
+      ],
+      levels: [
+        { price: 3521, askSize: 18 },
+        { price: 3520, bidSize: 12 },
+        { price: 3519, bidSize: 30 },
+      ],
+    });
+
+    expect(resolved.rows[0].workingOrderQty).toBe(3);
+    expect(resolved.rows[0].isPositionPrice).toBe(false);
+    expect(resolved.rows[2].isPositionPrice).toBe(true);
+    expect(resolved.rows[2].workingOrderQty).toBe(0);
+  });
 });

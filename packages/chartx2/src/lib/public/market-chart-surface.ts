@@ -95,6 +95,17 @@ export interface PhaseOneIntradayTimeshareModel {
   sessionLabel?: string;
 }
 
+export type PhaseOneMarketChartPriceLineKind = "position" | "order" | "limit" | "custom";
+
+export interface PhaseOneMarketChartPriceLine {
+  id: string;
+  price: number;
+  title?: string;
+  color?: string;
+  lineWidth?: number;
+  kind?: PhaseOneMarketChartPriceLineKind;
+}
+
 export interface PhaseOneMarketChartSurfaceModel {
   symbol: string;
   timeframeLabel: string;
@@ -104,6 +115,7 @@ export interface PhaseOneMarketChartSurfaceModel {
   volume?: readonly PhaseOneVolumeData[];
   overlayLine?: readonly PhaseOneLineData[];
   overlayLines?: readonly PhaseOneMarketChartOverlayLine[];
+  priceLines?: readonly PhaseOneMarketChartPriceLine[];
   markers?: readonly PhaseOneSeriesMarker[];
   indicatorPanes?: readonly PhaseOneMarketChartSurfaceIndicatorPane[];
   statusLabel?: string;
@@ -113,6 +125,14 @@ export interface PhaseOneMarketChartSurfaceModel {
   timeFormatter?: ((time: number) => string) | null;
   visiblePriceRange?: { minValue: number; maxValue: number } | null;
   virtualRange?: PhaseOneMarketChartSurfaceVirtualRangePolicy;
+}
+
+export function resolvePhaseOneMarketChartPriceLines(
+  model: PhaseOneMarketChartSurfaceModel,
+): readonly PhaseOneMarketChartPriceLine[] {
+  return (model.priceLines ?? []).filter(
+    (line) => typeof line.id === "string" && line.id.trim() !== "" && Number.isFinite(line.price),
+  );
 }
 
 export function resolvePhaseOneMarketChartSurfaceMarkers(

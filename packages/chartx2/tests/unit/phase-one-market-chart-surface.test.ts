@@ -8,6 +8,7 @@ import {
   resolvePhaseOneMarketChartDisplayMode,
   resolvePhaseOneMarketChartIndicatorPanes,
   resolvePhaseOneMarketChartOverlayLines,
+  resolvePhaseOneMarketChartPriceLines,
   resolvePhaseOneMarketChartSurfaceMarkers,
   resolvePhaseOneMarketChartReadoutMode,
   resolvePhaseOneMarketChartVirtualRange,
@@ -124,6 +125,24 @@ describe("phase one market chart surface model", () => {
       readoutPosition: "top",
       rightDockMode: "inline",
     });
+  });
+
+  it("filters valid horizontal trade price lines cleanly", () => {
+    const lines = resolvePhaseOneMarketChartPriceLines({
+      symbol: "rb2510",
+      timeframeLabel: "5m",
+      bars: [],
+      priceLines: [
+        { id: "pos-long", price: 3505, title: "多2 均价 3505", kind: "position" },
+        { id: "ord-1", price: 3490, title: "买开1 @ 3490", kind: "order" },
+        { id: "", price: 3500 },
+        { id: "bad", price: Number.NaN },
+      ],
+    });
+
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ id: "pos-long", price: 3505, kind: "position" });
+    expect(lines[1]).toMatchObject({ id: "ord-1", price: 3490, kind: "order" });
   });
 
   it("defaults legacy market chart models to candlestick mode", () => {

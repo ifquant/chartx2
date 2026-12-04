@@ -7,12 +7,20 @@ export interface OrderBookLadderLevelModel {
   askSize?: number;
 }
 
+export interface OrderBookLadderWorkingOrder {
+  price: number;
+  qty: number;
+  side?: "buy" | "sell";
+}
+
 export interface OrderBookLadderModel {
   symbol: string;
   depthMode: OrderBookLadderDepthMode;
   lastPrice?: number;
   priceTick?: number;
   levels: readonly OrderBookLadderLevelModel[];
+  workingOrders?: readonly OrderBookLadderWorkingOrder[];
+  positionPrice?: number | null;
   emptyLabel?: string;
 }
 
@@ -27,6 +35,8 @@ export interface OrderBookLadderResolvedRow {
   isBestBid: boolean;
   isBestAsk: boolean;
   isLastPrice: boolean;
+  workingOrderQty: number;
+  isPositionPrice: boolean;
 }
 
 export interface OrderBookLadderResolvedModel {
@@ -104,6 +114,8 @@ export function resolveOrderBookLadderModel(model: OrderBookLadderModel): OrderB
   );
   const resolvedBestBid = bestBid(model.levels);
   const resolvedBestAsk = bestAsk(model.levels);
+  const priceTolerance = Math.max(1e-6, (model.priceTick ?? 0.01) * 0.25);
+  const workingOrders = model.workingOrders ?? [];
 
   return {
     symbol: model.symbol,
@@ -111,17 +123,31 @@ export function resolveOrderBookLadderModel(model: OrderBookLadderModel): OrderB
     depthLabel: depthLabel(model.depthMode),
     lastPriceLabel: formatPrice(model.lastPrice, model.priceTick),
     emptyLabel: model.emptyLabel ?? "Waiting for market depth.",
-    rows: model.levels.map((level) => ({
-      price: level.price,
-      priceLabel: formatPrice(level.price, model.priceTick),
-      bidSizeLabel: formatSize(level.bidSize),
-      askSizeLabel: formatSize(level.askSize),
-      bidPercent: Math.round(((level.bidSize ?? 0) / maxSize) * 100),
-      askPercent: Math.round(((level.askSize ?? 0) / maxSize) * 100),
-      side: rowSide(level, resolvedBestBid, resolvedBestAsk),
-      isBestBid: resolvedBestBid === level.price,
-      isBestAsk: resolvedBestAsk === level.price,
-      isLastPrice: model.lastPrice === level.price,
-    })),
+    rows: model.levels.map((level) => {
+      let workingOrderQty = 0;
+      for (const ord of workingOrders) {
+        if (Math.abs(ord.price - level.price) <= priceTolerance) {
+          workingOrderQty += Math.max(0, ord.qty);
+        }
+      }
+      const isPositionPrice =
+        model.positionPrice !== undefined &&
+        model.positionPrice !== null &&
+        Math.abs(model.positionPrice - level.price) <= priceTolerance;
+      return {
+        price: level.price,
+        priceLabel: formatPrice(level.price, model.priceTick),
+        bidSizeLabel: formatSize(level.bidSize),
+        askSizeLabel: formatSize(level.askSize),
+        bidPercent: Math.round(((level.bidSize ?? 0) / maxSize) * 100),
+        askPercent: Math.round(((level.askSize ?? 0) / maxSize) * 100),
+        side: rowSide(level, resolvedBestBid, resolvedBestAsk),
+        isBestBid: resolvedBestBid === level.price,
+        isBestAsk: resolvedBestAsk === level.price,
+        isLastPrice: model.lastPrice === level.price,
+        workingOrderQty,
+        isPositionPrice,
+      };
+    }),
   };
 }

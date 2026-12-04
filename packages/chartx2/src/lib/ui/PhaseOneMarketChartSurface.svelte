@@ -134,7 +134,6 @@
   let activePriceLineHandles: PhaseOnePriceLineApi[] = [];
   let activeDrawingHandles: Array<PhaseOneHorizontalLineDrawingApi | PhaseOneTrendLineDrawingApi> = [];
   let teardownCrosshair: (() => void) | null = null;
-  let resizeObserver: ResizeObserver | null = null;
   let mounted = false;
   let visualTheme = $state<ChartxVisualTheme>(DEFAULT_CHARTX_VISUAL_THEME);
   const visualMessages = $derived(mergeChartxMessages(messages));
@@ -1012,6 +1011,26 @@
     pointerCycle = null;
   });
 
+  $effect(() => {
+    const host = canvasHost;
+    if (host === undefined) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      resizeChart();
+    });
+    observer.observe(host);
+    const handleWindowResize = () => {
+      resizeChart();
+    };
+    window.addEventListener("resize", handleWindowResize);
+    resizeChart();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", handleWindowResize);
+    };
+  });
+
   onMount(() => {
     mounted = true;
     lastDataIdentityKey = currentDataIdentityKey();
@@ -1030,21 +1049,12 @@
       .join("|");
     rebuildChart();
 
-    if (canvasHost !== undefined) {
-      resizeObserver = new ResizeObserver(() => {
-        resizeChart();
-      });
-      resizeObserver.observe(canvasHost);
-    }
-
     return () => {
       mounted = false;
       // A command can be present in the same host turn that tears the surface
       // down. Give its owning receipt the required disposed terminal fact
       // before the chart/axis references are released.
       consumeTimeFocusCommand();
-      resizeObserver?.disconnect();
-      resizeObserver = null;
       if (virtualRangeMonitorFrame !== null) {
         cancelAnimationFrame(virtualRangeMonitorFrame);
         virtualRangeMonitorFrame = null;

@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type {
-    StrategyTesterAction,
-    StrategyTesterEquityPoint,
-    StrategyTesterFilterOption,
-    StrategyTesterParameterField,
-    StrategyTesterPanelModel,
-    StrategyTesterRunMetric,
-    StrategyTesterRunOption,
-    StrategyTesterSummaryMetric,
-    StrategyTesterTradeDetail,
-    StrategyTesterTradeRow,
+  import {
+    buildStrategyTesterCurveGeometry,
+    type StrategyTesterAction,
+    type StrategyTesterEquityPoint,
+    type StrategyTesterFilterOption,
+    type StrategyTesterParameterField,
+    type StrategyTesterPanelModel,
+    type StrategyTesterRunMetric,
+    type StrategyTesterRunOption,
+    type StrategyTesterSummaryMetric,
+    type StrategyTesterTradeDetail,
+    type StrategyTesterTradeRow,
   } from "../public/strategy-tester";
   import type { TradeLocationIntent } from "../public/performance";
 
@@ -32,6 +33,8 @@
   };
 
   export let model: StrategyTesterPanelModel = EMPTY_PANEL;
+  export let density: "default" | "compact" = "default";
+  export let locateOnRowClick = false;
   export let onLocateTrade: (intent: TradeLocationIntent) => void | Promise<void> = () => {};
   export let onRunAction: (
     action: StrategyTesterAction,
@@ -68,14 +71,15 @@
     points: readonly StrategyTesterEquityPoint[],
   ): string {
     if (points.length <= 1) {
-      return "left: 0%; bottom: 50%;";
+      return "left: 50%; top: 34%;";
     }
     const maxValue = Math.max(...points.map((entry) => entry.value));
     const minValue = Math.min(...points.map((entry) => entry.value));
     const horizontal = (index / (points.length - 1)) * 100;
     const span = maxValue - minValue;
-    const vertical = span === 0 ? 50 : ((point.value - minValue) / span) * 100;
-    return `left: ${horizontal}%; bottom: ${vertical}%;`;
+    const norm = span === 0 ? 0.5 : (point.value - minValue) / span;
+    const topPct = 62 - norm * 57.5;
+    return `left: ${horizontal.toFixed(2)}%; top: ${topPct.toFixed(2)}%;`;
   }
 
   let activeTabId = model.state.activeTabId;
@@ -100,6 +104,12 @@
 
   function selectTrade(tradeId: string | null): void {
     selectedTradeId = tradeId;
+    if (locateOnRowClick && tradeId !== null) {
+      const detail = effectiveTradeDetails.find((entry) => entry.tradeId === tradeId);
+      if (detail?.locateIntent) {
+        void onLocateTrade(detail.locateIntent);
+      }
+    }
   }
 
   function selectFilter(nextFilterId: string): void {
@@ -231,6 +241,7 @@
   $: hasSummary = effectiveSummaryMetrics.length > 0;
   $: hasTrades = visibleTrades.length > 0;
   $: hasEquity = visibleEquityCurve.length > 0;
+  $: curveGeometry = buildStrategyTesterCurveGeometry(visibleEquityCurve);
   $: showSummary = activeTabId === "overview" || activeTabId === "ratios" || activeTabId === "trades";
   $: showEquity = activeTabId === "overview" || activeTabId === "trades";
   $: showTrades = activeTabId === "trades" || activeTabId === "list";
@@ -238,7 +249,9 @@
 
 <section
   class="strategy-tester-panel"
+  class:compact={density === "compact"}
   data-strategy-tester-panel
+  data-strategy-tester-density={density}
   data-strategy-tester-state={state.status}
   data-strategy-tester-active-tab={activeTabId}
 >
@@ -519,6 +532,27 @@
         </div>
         {#if hasEquity}
           <div class="equity-viewport" data-strategy-tester-equity>
+            <svg
+              class="curve-svg"
+              viewBox="0 0 1000 180"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              data-strategy-tester-equity-svg
+            >
+              <line x1="0" y1="118" x2="1000" y2="118" class="curve-divider" />
+              {#if curveGeometry.equityAreaPath}
+                <path d={curveGeometry.equityAreaPath} class="equity-area-path" />
+                <path d={curveGeometry.equityPath} class="equity-line-path" />
+              {/if}
+              {#if curveGeometry.drawdownAreaPath}
+                <path
+                  d={curveGeometry.drawdownAreaPath}
+                  class="drawdown-area-path"
+                  data-strategy-tester-drawdown-svg
+                />
+                <path d={curveGeometry.drawdownLinePath} class="drawdown-line-path" />
+              {/if}
+            </svg>
             {#each visibleEquityCurve as point, index}
               <button
                 type="button"
@@ -536,6 +570,10 @@
             <div>
               <p class="section-detail">First</p>
               <strong>{visibleEquityCurve[0]?.equityLabel ?? "--"}</strong>
+            </div>
+            <div>
+              <p class="section-detail">Max DD</p>
+              <strong class="dd-val">-{(curveGeometry.maxDrawdownRatio * 100).toFixed(2)}%</strong>
             </div>
             <div class="equity-last" data-strategy-tester-equity-last={visibleEquityCurve[visibleEquityCurve.length - 1]?.id ?? ""}>
               <p class="section-detail">Latest</p>
@@ -622,10 +660,59 @@
     flex-direction: column;
     gap: 0.9rem;
     padding: 1rem;
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 0.9rem;
-    background: rgba(15, 23, 42, 0.78);
-    color: #e2e8f0;
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.18));
+    border-radius: var(--chartx-radius, 0.9rem);
+    background: var(--chartx-surface-pane, rgba(15, 23, 42, 0.78));
+    color: var(--chartx-text-primary, #e2e8f0);
+  }
+
+  .strategy-tester-panel.compact {
+    gap: 6px;
+    padding: 8px;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+
+  .strategy-tester-panel.compact .panel-header h2 {
+    font-size: 12px;
+  }
+
+  .strategy-tester-panel.compact .eyebrow {
+    display: none;
+  }
+
+  .strategy-tester-panel.compact .tab-chip {
+    padding: 3px 8px;
+    border-radius: 2px;
+    font-size: 11px;
+  }
+
+  .strategy-tester-panel.compact .summary-card,
+  .strategy-tester-panel.compact .equity-card,
+  .strategy-tester-panel.compact .trades-card,
+  .strategy-tester-panel.compact .trade-detail-card {
+    padding: 6px 8px;
+    border-radius: 3px;
+  }
+
+  .strategy-tester-panel.compact .metric-card {
+    padding: 5px 7px;
+    border-radius: 3px;
+  }
+
+  .strategy-tester-panel.compact .metric-value {
+    font-size: 13px;
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+
+  .strategy-tester-panel.compact .equity-viewport {
+    min-height: 116px;
+    margin-top: 4px;
+  }
+
+  .strategy-tester-panel.compact .trade-row {
+    padding: 4px 2px;
+    font-size: 11px;
   }
 
   .panel-header,
@@ -980,26 +1067,73 @@
     position: relative;
     min-height: 10rem;
     margin-top: 0.8rem;
-    border-radius: 0.7rem;
+    border-radius: var(--chartx-radius, 0.7rem);
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.14));
     background:
-      linear-gradient(to top, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0)),
-      linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
-    background-size: auto, 14% 100%;
+      linear-gradient(to top, rgba(148, 163, 184, 0.06), rgba(148, 163, 184, 0)),
+      linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+      var(--chartx-surface-canvas, #0b0e14);
+    background-size: auto, 14% 100%, auto;
+    overflow: hidden;
+  }
+
+  .curve-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .curve-divider {
+    stroke: var(--chartx-border, rgba(148, 163, 184, 0.25));
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+  }
+
+  .equity-area-path {
+    fill: rgba(56, 189, 248, 0.14);
+  }
+
+  .equity-line-path {
+    fill: none;
+    stroke: var(--chartx-series-primary, #38bdf8);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .drawdown-area-path {
+    fill: rgba(239, 68, 68, 0.22);
+  }
+
+  .drawdown-line-path {
+    fill: none;
+    stroke: var(--chartx-state-error, #ef4444);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .dd-val {
+    color: var(--chartx-state-error, #ef4444);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
   }
 
   .equity-point {
     position: absolute;
-    width: 0.7rem;
-    height: 0.7rem;
-    transform: translate(-50%, 50%);
+    width: 0.55rem;
+    height: 0.55rem;
+    transform: translate(-50%, -50%);
     border: 0;
     border-radius: 999px;
-    background: #38bdf8;
-    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.9);
+    background: var(--chartx-series-primary, #38bdf8);
+    box-shadow: 0 0 0 1.5px var(--chartx-surface-canvas, rgba(15, 23, 42, 0.9));
+    cursor: pointer;
+    padding: 0;
   }
 
   .equity-point.active {
     background: #f8fafc;
+    box-shadow: 0 0 0 2px var(--chartx-focus, #2962ff);
   }
 
   .trade-table {

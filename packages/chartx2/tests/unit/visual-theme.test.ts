@@ -5,6 +5,7 @@ import {
   DEFAULT_CHARTX_VISUAL_THEME,
   createChartxVisualProvider,
   mergeChartxMessages,
+  resolveChartxMessages,
   resolveChartxVisualThemeFromStyle,
   serializeChartxVisualThemeStyle,
 } from "../../src/lib/visual-theme";
@@ -127,5 +128,24 @@ describe("chartx2 visual contract", () => {
     const css = serializeChartxVisualThemeStyle(DARK_TERMINAL_CHARTX_VISUAL_THEME);
     expect(css).toContain("--chartx-surface-canvas: #0b0e14");
     expect(css).toContain("--chartx-border: #222631");
+  });
+
+  it("resolves locale-aware chart readout messages for zh-CN and en-US", () => {
+    expect(resolveChartxMessages("zh-CN")).toMatchObject({
+      open: "开",
+      high: "高",
+      low: "低",
+      close: "收",
+      volumeShort: "量",
+      noChartData: "暂无图表数据",
+    });
+    expect(resolveChartxMessages("en-US")).toMatchObject({
+      open: "O",
+      high: "H",
+      low: "L",
+      close: "C",
+      volumeShort: "Vol",
+      noChartData: "No chart data",
+    });
   });
 });

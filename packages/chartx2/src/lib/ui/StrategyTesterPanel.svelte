@@ -1,9 +1,11 @@
 <script lang="ts">
   import {
     buildStrategyTesterCurveGeometry,
+    resolveStrategyTesterMessages,
     type StrategyTesterAction,
     type StrategyTesterEquityPoint,
     type StrategyTesterFilterOption,
+    type StrategyTesterMessages,
     type StrategyTesterParameterField,
     type StrategyTesterPanelModel,
     type StrategyTesterRunMetric,
@@ -13,6 +15,7 @@
     type StrategyTesterTradeRow,
   } from "../public/strategy-tester";
   import type { TradeLocationIntent } from "../public/performance";
+  import type { ChartxLocale } from "../visual-theme";
 
   const EMPTY_PANEL: StrategyTesterPanelModel = {
     title: "Strategy Tester",
@@ -34,6 +37,8 @@
 
   export let model: StrategyTesterPanelModel = EMPTY_PANEL;
   export let density: "default" | "compact" = "default";
+  export let locale: ChartxLocale = "en-US";
+  export let messages: Partial<StrategyTesterMessages> | undefined = undefined;
   export let locateOnRowClick = false;
   export let onLocateTrade: (intent: TradeLocationIntent) => void | Promise<void> = () => {};
   export let onRunAction: (
@@ -153,10 +158,10 @@
       return;
     }
     if (action.requiresDirtyDraft && !parameterDraftDirty) {
-      actionBanner = `Edit parameters before using ${action.label.toLowerCase()}.`;
+      actionBanner = `${t.editParametersFirst} ${action.label}.`;
       return;
     }
-    actionBanner = action.resultLabel ?? `${action.label} requested.`;
+    actionBanner = action.resultLabel ?? `${action.label} ${t.actionRequestedSuffix}`;
     void onRunAction(action, {
       activeRunOptionId,
       activeFilterId,
@@ -187,6 +192,7 @@
     return false;
   }
 
+  $: t = resolveStrategyTesterMessages(locale, messages);
   $: state = model.state;
   $: {
     const nextModelStateKey = `${model.title}:${model.runLabel ?? ""}:${model.state.activeTabId}:${model.activeRunOptionId ?? ""}:${model.activeFilterId ?? ""}`;
@@ -252,13 +258,14 @@
   class:compact={density === "compact"}
   data-strategy-tester-panel
   data-strategy-tester-density={density}
+  data-strategy-tester-locale={locale}
   data-strategy-tester-state={state.status}
   data-strategy-tester-active-tab={activeTabId}
 >
   <header class="panel-header">
     <div>
-      <p class="eyebrow">Strategy Tester</p>
-      <h2>{model.title}</h2>
+      <p class="eyebrow">{t.eyebrow}</p>
+      <h2>{model.title || t.defaultTitle}</h2>
     </div>
     {#if effectiveRunLabel}
       <p class="run-label" data-strategy-tester-run>{effectiveRunLabel}</p>
@@ -266,7 +273,7 @@
   </header>
 
   {#if (model.runOptions?.length ?? 0) > 0}
-    <nav class="run-options" aria-label="Strategy tester runs" data-strategy-tester-run-options>
+    <nav class="run-options" aria-label={t.runsAriaLabel} data-strategy-tester-run-options>
       {#each model.runOptions ?? [] as option}
         <button
           type="button"
@@ -286,7 +293,7 @@
   {/if}
 
   {#if model.tabs.length > 0}
-    <nav class="tabs" aria-label="Strategy tester tabs" data-strategy-tester-tabs>
+    <nav class="tabs" aria-label={t.tabsAriaLabel} data-strategy-tester-tabs>
       {#each model.tabs as tab}
         <button
           type="button"
@@ -315,7 +322,7 @@
   {/if}
 
   {#if effectiveFilterOptions.length > 0}
-    <nav class="filters" aria-label="Strategy tester filters" data-strategy-tester-filters>
+    <nav class="filters" aria-label={t.filtersAriaLabel} data-strategy-tester-filters>
       {#each effectiveFilterOptions as filter}
         <button
           type="button"
@@ -361,9 +368,9 @@
     >
       <div class="section-header">
         <div class="trade-detail-title-block">
-          <h3>Parameter Set</h3>
+          <h3>{t.parameterSetHeading}</h3>
           <span class="section-detail">
-            {parameterDraftDirty ? "Draft diverges from the active run shell" : "Draft matches the active run shell"}
+            {parameterDraftDirty ? t.draftDiverges : t.draftMatches}
           </span>
         </div>
         <button
@@ -373,7 +380,7 @@
           disabled={!parameterDraftDirty}
           on:click={resetParameterDraft}
         >
-          Reset draft
+          {t.resetDraft}
         </button>
       </div>
       <div class="parameter-grid">
@@ -416,8 +423,8 @@
     <section class="action-shell-card" data-strategy-tester-action-shell>
       <div class="section-header">
         <div class="trade-detail-title-block">
-          <h3>Run Actions</h3>
-          <span class="section-detail">Local tester shell actions only</span>
+          <h3>{t.runActionsHeading}</h3>
+          <span class="section-detail">{t.runActionsDetail}</span>
         </div>
       </div>
       <div class="action-shell-row">
@@ -444,7 +451,7 @@
     <section class="trade-detail-card" data-strategy-tester-trade-detail={selectedTradeDetail.tradeId}>
       <div class="section-header">
         <div class="trade-detail-title-block">
-          <h3>{selectedTradeDetail.title ?? "Selected Trade"}</h3>
+          <h3>{selectedTradeDetail.title ?? t.selectedTradeFallback}</h3>
           {#if selectedTradeDetail.subtitle}
             <span class="section-detail">{selectedTradeDetail.subtitle}</span>
           {/if}
@@ -470,7 +477,7 @@
             void onLocateTrade(selectedTradeDetail.locateIntent!);
           }}
         >
-          {selectedTradeDetail.locateLabel ?? "Locate on chart"}
+          {selectedTradeDetail.locateLabel ?? t.locateOnChart}
         </button>
       {/if}
     </section>
@@ -478,19 +485,19 @@
 
   {#if state.status === "error"}
     <div class="state-banner error" data-strategy-tester-error>
-      <strong>Error</strong>
-      <span>{state.errorLabel ?? "The strategy tester could not load."}</span>
+      <strong>{t.errorHeading}</strong>
+      <span>{state.errorLabel ?? t.errorFallback}</span>
     </div>
   {:else if state.status === "empty"}
     <div class="state-banner empty" data-strategy-tester-empty>
-      <strong>Empty</strong>
-      <span>{state.emptyLabel ?? "No strategy tester data is available yet."}</span>
+      <strong>{t.emptyHeading}</strong>
+      <span>{state.emptyLabel ?? t.emptyFallback}</span>
     </div>
   {:else}
     {#if state.status === "loading"}
       <div class="state-banner loading" data-strategy-tester-loading>
-        <strong>Loading</strong>
-        <span>{state.statusLabel ?? "Preparing strategy tester data."}</span>
+        <strong>{t.loadingHeading}</strong>
+        <span>{state.statusLabel ?? t.loadingFallback}</span>
       </div>
     {/if}
 
@@ -498,7 +505,7 @@
       {#if showSummary}
       <section class="summary-card" data-strategy-tester-section="summary">
         <div class="section-header">
-          <h3>Summary</h3>
+          <h3>{t.summaryHeading}</h3>
           {#if activeTab}
             <span class="section-detail" data-strategy-tester-active-tab-label>{activeTab.label}</span>
           {/if}
@@ -519,7 +526,7 @@
             {/each}
           </div>
         {:else}
-          <p class="section-empty" data-strategy-tester-summary-empty>No summary metrics.</p>
+          <p class="section-empty" data-strategy-tester-summary-empty>{t.noSummaryMetrics}</p>
         {/if}
       </section>
       {/if}
@@ -527,8 +534,8 @@
       {#if showEquity}
       <section class="equity-card" data-strategy-tester-section="equity">
         <div class="section-header">
-          <h3>Equity Curve</h3>
-          <span class="section-detail">{visibleEquityCurve.length} points</span>
+          <h3>{t.equityCurveHeading}</h3>
+          <span class="section-detail">{visibleEquityCurve.length} {t.pointsUnit}</span>
         </div>
         {#if hasEquity}
           <div class="equity-viewport" data-strategy-tester-equity>
@@ -568,20 +575,20 @@
           </div>
           <div class="equity-footer">
             <div>
-              <p class="section-detail">First</p>
+              <p class="section-detail">{t.firstLabel}</p>
               <strong>{visibleEquityCurve[0]?.equityLabel ?? "--"}</strong>
             </div>
             <div>
-              <p class="section-detail">Max DD</p>
+              <p class="section-detail">{t.maxDrawdownLabel}</p>
               <strong class="dd-val">-{(curveGeometry.maxDrawdownRatio * 100).toFixed(2)}%</strong>
             </div>
             <div class="equity-last" data-strategy-tester-equity-last={visibleEquityCurve[visibleEquityCurve.length - 1]?.id ?? ""}>
-              <p class="section-detail">Latest</p>
+              <p class="section-detail">{t.latestLabel}</p>
               <strong>{visibleEquityCurve[visibleEquityCurve.length - 1]?.equityLabel ?? "--"}</strong>
             </div>
           </div>
         {:else}
-          <p class="section-empty" data-strategy-tester-equity-empty>No equity points.</p>
+          <p class="section-empty" data-strategy-tester-equity-empty>{t.noEquityPoints}</p>
         {/if}
       </section>
       {/if}
@@ -589,17 +596,17 @@
       {#if showTrades}
       <section class="trades-card" data-strategy-tester-section="trades">
         <div class="section-header">
-          <h3>Trades</h3>
-          <span class="section-detail">{visibleTrades.length} rows</span>
+          <h3>{t.tradesHeading}</h3>
+          <span class="section-detail">{visibleTrades.length} {t.rowsUnit}</span>
         </div>
         {#if hasTrades}
-          <div class="trade-table" role="table" aria-label="Strategy tester trades">
+          <div class="trade-table" role="table" aria-label={t.tradesAriaLabel}>
             <div class="trade-table-head" role="rowgroup">
               <div class="trade-row header" role="row">
-                <span role="columnheader">Side</span>
-                <span role="columnheader">Entry</span>
-                <span role="columnheader">Exit</span>
-                <span role="columnheader">P&amp;L</span>
+                <span role="columnheader">{t.sideColumn}</span>
+                <span role="columnheader">{t.entryColumn}</span>
+                <span role="columnheader">{t.exitColumn}</span>
+                <span role="columnheader">{t.pnlColumn}</span>
               </div>
             </div>
             <div class="trade-table-body" role="rowgroup" data-strategy-tester-trades>
@@ -614,7 +621,9 @@
                   on:click={() => selectTrade(trade.id)}
                 >
                   <div class="trade-main" role="cell">
-                    <span class={tradeSideClass(trade)}>{trade.side}</span>
+                    <span class={tradeSideClass(trade)}>
+                      {trade.side === "long" ? t.sideLong : t.sideShort}
+                    </span>
                     {#if trade.symbolLabel}
                       <span class="trade-symbol">{trade.symbolLabel}</span>
                     {/if}
@@ -645,7 +654,7 @@
           </div>
         {:else}
           <p class="section-empty" data-strategy-tester-trades-empty>
-            No trades match {activeFilter?.label ?? "the current filter"}.
+            {t.noMatchingTradesPrefix}{activeFilter?.label ?? t.currentFilterFallback}.
           </p>
         {/if}
       </section>
@@ -731,7 +740,7 @@
   .metric-detail,
   .trade-row span,
   .run-label {
-    color: #94a3b8;
+    color: var(--chartx-text-muted, #94a3b8);
     font-size: 0.78rem;
   }
 
@@ -777,9 +786,9 @@
   .equity-card,
   .trades-card,
   .state-banner {
-    border: 1px solid rgba(148, 163, 184, 0.18);
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.18));
     border-radius: 0.8rem;
-    background: rgba(15, 23, 42, 0.55);
+    background: var(--chartx-surface-pane, rgba(15, 23, 42, 0.55));
   }
 
   .tab-chip {
@@ -793,8 +802,8 @@
   }
 
   .tab-chip.active {
-    border-color: rgba(96, 165, 250, 0.65);
-    background: rgba(30, 41, 59, 0.95);
+    border-color: var(--chartx-focus, rgba(96, 165, 250, 0.65));
+    background: var(--chartx-surface-elevated, rgba(30, 41, 59, 0.95));
   }
 
   .tab-chip.disabled {
@@ -852,7 +861,7 @@
 
   .run-metric strong {
     font-size: 0.95rem;
-    color: #e2e8f0;
+    color: var(--chartx-text-primary, #e2e8f0);
   }
 
   .parameter-shell-card {
@@ -989,17 +998,17 @@
   }
 
   .trade-detail-grid small {
-    color: #94a3b8;
+    color: var(--chartx-text-muted, #94a3b8);
     font-size: 0.78rem;
   }
 
   .locate-trade-button {
     align-self: flex-start;
     padding: 0.55rem 0.8rem;
-    border: 1px solid rgba(96, 165, 250, 0.45);
+    border: 1px solid var(--chartx-focus, rgba(96, 165, 250, 0.45));
     border-radius: 0.7rem;
-    background: rgba(30, 41, 59, 0.9);
-    color: #e2e8f0;
+    background: var(--chartx-surface-elevated, rgba(30, 41, 59, 0.9));
+    color: var(--chartx-text-primary, #e2e8f0);
     font: inherit;
     cursor: pointer;
   }
@@ -1009,8 +1018,8 @@
   .trade-side {
     padding: 0.15rem 0.45rem;
     border-radius: 999px;
-    background: rgba(51, 65, 85, 0.9);
-    color: #e2e8f0;
+    background: var(--chartx-surface-elevated, rgba(51, 65, 85, 0.9));
+    color: var(--chartx-text-primary, #e2e8f0);
     font-size: 0.72rem;
     text-transform: uppercase;
   }
@@ -1224,7 +1233,7 @@
 
   .section-empty {
     margin-top: 0.8rem;
-    color: #94a3b8;
+    color: var(--chartx-text-muted, #94a3b8);
   }
 
   @media (max-width: 720px) {

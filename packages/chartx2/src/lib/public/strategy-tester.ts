@@ -1,6 +1,149 @@
 import type { TradeLocationIntent } from "./performance";
+import type { ChartxLocale } from "../visual-theme";
 
 export type StrategyTesterPanelStatus = "loading" | "ready" | "empty" | "error";
+
+export interface StrategyTesterMessages {
+  eyebrow: string;
+  defaultTitle: string;
+  runsAriaLabel: string;
+  tabsAriaLabel: string;
+  filtersAriaLabel: string;
+  tradesAriaLabel: string;
+  parameterSetHeading: string;
+  draftDiverges: string;
+  draftMatches: string;
+  resetDraft: string;
+  runActionsHeading: string;
+  runActionsDetail: string;
+  editParametersFirst: string;
+  actionRequestedSuffix: string;
+  selectedTradeFallback: string;
+  locateOnChart: string;
+  errorHeading: string;
+  errorFallback: string;
+  emptyHeading: string;
+  emptyFallback: string;
+  loadingHeading: string;
+  loadingFallback: string;
+  summaryHeading: string;
+  noSummaryMetrics: string;
+  equityCurveHeading: string;
+  pointsUnit: string;
+  firstLabel: string;
+  maxDrawdownLabel: string;
+  latestLabel: string;
+  noEquityPoints: string;
+  tradesHeading: string;
+  rowsUnit: string;
+  sideColumn: string;
+  entryColumn: string;
+  exitColumn: string;
+  pnlColumn: string;
+  sideLong: string;
+  sideShort: string;
+  noMatchingTradesPrefix: string;
+  currentFilterFallback: string;
+}
+
+export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, StrategyTesterMessages>> =
+  Object.freeze({
+    "en-US": Object.freeze({
+      eyebrow: "Strategy Tester",
+      defaultTitle: "Strategy Tester",
+      runsAriaLabel: "Strategy tester runs",
+      tabsAriaLabel: "Strategy tester tabs",
+      filtersAriaLabel: "Strategy tester filters",
+      tradesAriaLabel: "Strategy tester trades",
+      parameterSetHeading: "Parameter Set",
+      draftDiverges: "Draft diverges from the active run",
+      draftMatches: "Draft matches the active run",
+      resetDraft: "Reset draft",
+      runActionsHeading: "Run Actions",
+      runActionsDetail: "Local tester actions only",
+      editParametersFirst: "Edit parameters before running",
+      actionRequestedSuffix: "requested.",
+      selectedTradeFallback: "Selected Trade",
+      locateOnChart: "Locate on chart",
+      errorHeading: "Error",
+      errorFallback: "The strategy tester could not load.",
+      emptyHeading: "Empty",
+      emptyFallback: "No strategy tester data is available yet.",
+      loadingHeading: "Loading",
+      loadingFallback: "Preparing strategy tester data.",
+      summaryHeading: "Summary",
+      noSummaryMetrics: "No summary metrics.",
+      equityCurveHeading: "Equity Curve",
+      pointsUnit: "points",
+      firstLabel: "First",
+      maxDrawdownLabel: "Max DD",
+      latestLabel: "Latest",
+      noEquityPoints: "No equity points.",
+      tradesHeading: "Trades",
+      rowsUnit: "rows",
+      sideColumn: "Side",
+      entryColumn: "Entry",
+      exitColumn: "Exit",
+      pnlColumn: "P&L",
+      sideLong: "long",
+      sideShort: "short",
+      noMatchingTradesPrefix: "No trades match ",
+      currentFilterFallback: "the current filter",
+    }),
+    "zh-CN": Object.freeze({
+      eyebrow: "策略回测",
+      defaultTitle: "策略回测",
+      runsAriaLabel: "策略回测运行批次",
+      tabsAriaLabel: "策略回测视图标签",
+      filtersAriaLabel: "策略回测成交筛选",
+      tradesAriaLabel: "策略回测成交明细",
+      parameterSetHeading: "参数配置",
+      draftDiverges: "参数草稿已改动，尚未重跑",
+      draftMatches: "参数草稿与当前回测一致",
+      resetDraft: "重置草稿",
+      runActionsHeading: "回测操作",
+      runActionsDetail: "本地回测面板控制项",
+      editParametersFirst: "请先修改参数再执行",
+      actionRequestedSuffix: "已提交。",
+      selectedTradeFallback: "选中成交详情",
+      locateOnChart: "在主图定位 K 线",
+      errorHeading: "错误",
+      errorFallback: "策略回测加载失败。",
+      emptyHeading: "暂无数据",
+      emptyFallback: "暂无策略回测数据。",
+      loadingHeading: "加载中",
+      loadingFallback: "正在准备策略回测数据。",
+      summaryHeading: "绩效概览",
+      noSummaryMetrics: "暂无绩效指标。",
+      equityCurveHeading: "权益与回撤曲线",
+      pointsUnit: "点",
+      firstLabel: "期初权益",
+      maxDrawdownLabel: "最大回撤",
+      latestLabel: "最新权益",
+      noEquityPoints: "暂无权益曲线数据。",
+      tradesHeading: "成交明细",
+      rowsUnit: "笔",
+      sideColumn: "方向",
+      entryColumn: "开仓/时间",
+      exitColumn: "平仓/动作",
+      pnlColumn: "盈亏",
+      sideLong: "多",
+      sideShort: "空",
+      noMatchingTradesPrefix: "当前筛选下无成交记录：",
+      currentFilterFallback: "当前条件",
+    }),
+  });
+
+export const DEFAULT_STRATEGY_TESTER_MESSAGES: StrategyTesterMessages =
+  STRATEGY_TESTER_MESSAGES_BY_LOCALE["en-US"];
+
+export function resolveStrategyTesterMessages(
+  locale: ChartxLocale = "en-US",
+  overrides?: Partial<StrategyTesterMessages>,
+): StrategyTesterMessages {
+  const base = STRATEGY_TESTER_MESSAGES_BY_LOCALE[locale] ?? DEFAULT_STRATEGY_TESTER_MESSAGES;
+  return overrides ? Object.freeze({ ...base, ...overrides }) : base;
+}
 export type StrategyTesterTabId = string;
 export type StrategyTesterTradeSide = "long" | "short";
 

@@ -60,9 +60,10 @@
   } from "../public/market-chart-lifecycle";
   import {
     DEFAULT_CHARTX_VISUAL_THEME,
-    mergeChartxMessages,
+    resolveChartxMessages,
     resolveChartxVisualThemeFromElement,
     serializeChartxVisualThemeStyle,
+    type ChartxLocale,
     type ChartxMessages,
     type ChartxThemeRevision,
     type ChartxVisualTheme,
@@ -99,6 +100,7 @@
     rightDock?: Snippet;
     theme?: ChartxVisualTheme;
     themeRevision?: ChartxThemeRevision;
+    locale?: ChartxLocale;
     messages?: Partial<ChartxMessages>;
   };
 
@@ -122,6 +124,7 @@
     rightDock,
     theme,
     themeRevision = 0,
+    locale,
     messages,
   }: Props = $props();
 
@@ -140,7 +143,7 @@
   let teardownCrosshair: (() => void) | null = null;
   let mounted = false;
   let visualTheme = $state<ChartxVisualTheme>(DEFAULT_CHARTX_VISUAL_THEME);
-  const visualMessages = $derived(mergeChartxMessages(messages));
+  const visualMessages = $derived(resolveChartxMessages(locale, messages));
   const explicitThemeStyle = $derived(theme === undefined ? "" : serializeChartxVisualThemeStyle(theme));
   let appliedThemeRevision: ChartxThemeRevision | undefined;
   let lastDisplayMode: ReturnType<typeof resolvePhaseOneMarketChartDisplayMode> | null = null;
@@ -1176,15 +1179,15 @@
     {#if readoutDisplay === "inline"}
       <span class="readout-time">{readout.time}</span>
       {#if readoutMode === "timeshare"}
-        <span>现 {readout.price}</span>
-        <span>均 {readout.averagePrice}</span>
-        <span>量 {readout.volume}</span>
+        <span>{visualMessages.priceShort} {readout.price}</span>
+        <span>{visualMessages.averagePriceShort} {readout.averagePrice}</span>
+        <span>{visualMessages.volumeShort} {readout.volume}</span>
       {:else}
-        <span>开 {readout.open}</span>
-        <span>高 {readout.high}</span>
-        <span>低 {readout.low}</span>
-        <span>收 {readout.close}</span>
-        <span>量 {readout.volume}</span>
+        <span>{visualMessages.open} {readout.open}</span>
+        <span>{visualMessages.high} {readout.high}</span>
+        <span>{visualMessages.low} {readout.low}</span>
+        <span>{visualMessages.close} {readout.close}</span>
+        <span>{visualMessages.volumeShort} {readout.volume}</span>
       {/if}
     {/if}
     <span class="status">{model.statusLabel ?? visualMessages.noChartData}</span>
@@ -1246,17 +1249,17 @@
             data-phase-one-market-chart-readout-tooltip
             style={readoutTooltipStyle()}
           >
-            <div><span>时间</span><strong>{readout.time}</strong></div>
+            <div><span>{visualMessages.time}</span><strong>{readout.time}</strong></div>
             {#if readoutMode === "timeshare"}
-              <div><span>现价</span><strong>{readout.price}</strong></div>
-              <div><span>均价</span><strong>{readout.averagePrice}</strong></div>
-              <div><span>成交量</span><strong>{readout.volume}</strong></div>
+              <div><span>{visualMessages.price}</span><strong>{readout.price}</strong></div>
+              <div><span>{visualMessages.averagePrice}</span><strong>{readout.averagePrice}</strong></div>
+              <div><span>{visualMessages.volume}</span><strong>{readout.volume}</strong></div>
             {:else}
-              <div><span>开</span><strong>{readout.open}</strong></div>
-              <div><span>高</span><strong>{readout.high}</strong></div>
-              <div><span>低</span><strong>{readout.low}</strong></div>
-              <div><span>收</span><strong>{readout.close}</strong></div>
-              <div><span>成交量</span><strong>{readout.volume}</strong></div>
+              <div><span>{visualMessages.open}</span><strong>{readout.open}</strong></div>
+              <div><span>{visualMessages.high}</span><strong>{readout.high}</strong></div>
+              <div><span>{visualMessages.low}</span><strong>{readout.low}</strong></div>
+              <div><span>{visualMessages.close}</span><strong>{readout.close}</strong></div>
+              <div><span>{visualMessages.volume}</span><strong>{readout.volume}</strong></div>
             {/if}
             {#if markerTooltip}
               <div class="marker-tooltip-row">

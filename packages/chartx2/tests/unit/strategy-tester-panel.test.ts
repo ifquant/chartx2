@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildStrategyTesterCurveGeometry } from "../../src/lib/public/strategy-tester";
+import {
+  buildStrategyTesterCurveGeometry,
+  resolveStrategyTesterMessages,
+  STRATEGY_TESTER_MESSAGES_BY_LOCALE,
+} from "../../src/lib/public/strategy-tester";
 
 describe("StrategyTesterPanel SVG equity & drawdown curves", () => {
   it("computes equity polyline and underwater drawdown area paths from equity points", () => {
@@ -29,5 +33,23 @@ describe("StrategyTesterPanel SVG equity & drawdown curves", () => {
     expect(geom.equityPath).toBe("");
     expect(geom.drawdownAreaPath).toBe("");
     expect(geom.maxDrawdownRatio).toBe(0);
+  });
+
+  it("resolves multilingual labels for zh-CN, en-US, and host overrides", () => {
+    const en = resolveStrategyTesterMessages("en-US");
+    const zh = resolveStrategyTesterMessages("zh-CN");
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
+    expect(Object.keys(STRATEGY_TESTER_MESSAGES_BY_LOCALE)).toEqual(["en-US", "zh-CN"]);
+    expect(en.summaryHeading).toBe("Summary");
+    expect(en.equityCurveHeading).toBe("Equity Curve");
+    expect(zh.summaryHeading).toBe("绩效概览");
+    expect(zh.equityCurveHeading).toBe("权益与回撤曲线");
+    expect(zh.sideColumn).toBe("方向");
+    expect(zh.pnlColumn).toBe("盈亏");
+    expect(zh.sideLong).toBe("多");
+    expect(zh.sideShort).toBe("空");
+    const custom = resolveStrategyTesterMessages("zh-CN", { summaryHeading: "核心指标" });
+    expect(custom.summaryHeading).toBe("核心指标");
+    expect(custom.tradesHeading).toBe("成交明细");
   });
 });

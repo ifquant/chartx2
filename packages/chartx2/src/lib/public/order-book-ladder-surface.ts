@@ -1,5 +1,62 @@
+import type { ChartxLocale } from "../visual-theme";
+
 export type OrderBookLadderDepthMode = "level-1" | "level-5" | "full";
 export type OrderBookLadderRowSide = "ask" | "bid" | "spread";
+
+export interface OrderBookLadderMessages {
+  last: string;
+  askSize: string;
+  price: string;
+  bidSize: string;
+  workingBadge: string;
+  workingTitle: string;
+  positionBadge: string;
+  positionTitle: string;
+  waitingDepth: string;
+  depthLevel1: string;
+  depthLevel5: string;
+  depthFull: string;
+}
+
+export const ORDER_BOOK_LADDER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, OrderBookLadderMessages>> =
+  Object.freeze({
+    "zh-CN": Object.freeze({
+      last: "最新",
+      askSize: "卖量",
+      price: "价格",
+      bidSize: "买量",
+      workingBadge: "挂",
+      workingTitle: "本账户挂单",
+      positionBadge: "持",
+      positionTitle: "持仓均价",
+      waitingDepth: "等待盘口深度...",
+      depthLevel1: "1档",
+      depthLevel5: "5档",
+      depthFull: "多档",
+    }),
+    "en-US": Object.freeze({
+      last: "Last",
+      askSize: "Ask",
+      price: "Price",
+      bidSize: "Bid",
+      workingBadge: "W",
+      workingTitle: "Working orders",
+      positionBadge: "P",
+      positionTitle: "Avg position price",
+      waitingDepth: "Waiting for market depth.",
+      depthLevel1: "L1",
+      depthLevel5: "L5",
+      depthFull: "Full",
+    }),
+  });
+
+export function resolveOrderBookLadderMessages(
+  locale: ChartxLocale = "zh-CN",
+  overrides?: Partial<OrderBookLadderMessages>,
+): OrderBookLadderMessages {
+  const base = ORDER_BOOK_LADDER_MESSAGES_BY_LOCALE[locale] ?? ORDER_BOOK_LADDER_MESSAGES_BY_LOCALE["zh-CN"];
+  return overrides ? Object.freeze({ ...base, ...overrides }) : base;
+}
 
 export interface OrderBookLadderLevelModel {
   price: number;
@@ -63,14 +120,15 @@ function formatSize(value: number | undefined): string {
   return value === undefined || value <= 0 ? "" : value.toLocaleString("en-US");
 }
 
-function depthLabel(depthMode: OrderBookLadderDepthMode): string {
+function depthLabel(depthMode: OrderBookLadderDepthMode, locale: ChartxLocale = "zh-CN"): string {
+  const msg = resolveOrderBookLadderMessages(locale);
   if (depthMode === "level-1") {
-    return "1档";
+    return msg.depthLevel1;
   }
   if (depthMode === "level-5") {
-    return "5档";
+    return msg.depthLevel5;
   }
-  return "多档";
+  return msg.depthFull;
 }
 
 function bestBid(levels: readonly OrderBookLadderLevelModel[]): number | undefined {
@@ -105,7 +163,10 @@ function rowSide(
   return "spread";
 }
 
-export function resolveOrderBookLadderModel(model: OrderBookLadderModel): OrderBookLadderResolvedModel {
+export function resolveOrderBookLadderModel(
+  model: OrderBookLadderModel,
+  locale: ChartxLocale = "zh-CN",
+): OrderBookLadderResolvedModel {
   // Hosts provide raw price/size rows; the reusable library owns display-only facts so
   // alpha2 and future shells do not drift on best-price, labels, or depth-bar scaling.
   const maxSize = Math.max(
@@ -116,13 +177,14 @@ export function resolveOrderBookLadderModel(model: OrderBookLadderModel): OrderB
   const resolvedBestAsk = bestAsk(model.levels);
   const priceTolerance = Math.max(1e-6, (model.priceTick ?? 0.01) * 0.25);
   const workingOrders = model.workingOrders ?? [];
+  const msg = resolveOrderBookLadderMessages(locale);
 
   return {
     symbol: model.symbol,
     depthMode: model.depthMode,
-    depthLabel: depthLabel(model.depthMode),
+    depthLabel: depthLabel(model.depthMode, locale),
     lastPriceLabel: formatPrice(model.lastPrice, model.priceTick),
-    emptyLabel: model.emptyLabel ?? "Waiting for market depth.",
+    emptyLabel: model.emptyLabel ?? msg.waitingDepth,
     rows: model.levels.map((level) => {
       let workingOrderQty = 0;
       for (const ord of workingOrders) {

@@ -1,25 +1,30 @@
 <script lang="ts">
   import {
+    resolveOrderBookLadderMessages,
     resolveOrderBookLadderModel,
+    type OrderBookLadderMessages,
     type OrderBookLadderModel,
     type OrderBookLadderResolvedRow,
     type OrderBookLadderRowSide,
   } from "../public/order-book-ladder-surface";
+  import type { ChartxLocale } from "../visual-theme";
 
   const EMPTY_MODEL: OrderBookLadderModel = {
     symbol: "--",
     depthMode: "level-5",
     levels: [],
-    emptyLabel: "Waiting for market depth.",
   };
 
   type Props = {
     model?: OrderBookLadderModel;
+    locale?: ChartxLocale;
+    messages?: Partial<OrderBookLadderMessages>;
     onSelectPrice?: (price: number, side: OrderBookLadderRowSide) => void;
   };
 
-  let { model = EMPTY_MODEL, onSelectPrice }: Props = $props();
-  const resolved = $derived(resolveOrderBookLadderModel(model));
+  let { model = EMPTY_MODEL, locale = "zh-CN", messages, onSelectPrice }: Props = $props();
+  const msg = $derived(resolveOrderBookLadderMessages(locale, messages));
+  const resolved = $derived(resolveOrderBookLadderModel(model, locale));
 
   function rowClass(row: OrderBookLadderResolvedRow): string {
     return [
@@ -35,20 +40,25 @@
   }
 </script>
 
-<section class="order-book-ladder" data-order-book-ladder data-depth-mode={resolved.depthMode}>
+<section
+  class="order-book-ladder"
+  data-order-book-ladder
+  data-order-book-locale={locale}
+  data-depth-mode={resolved.depthMode}
+>
   <header>
     <strong>{resolved.symbol}</strong>
     <span>{resolved.depthLabel}</span>
-    <span>last {resolved.lastPriceLabel}</span>
+    <span>{msg.last} {resolved.lastPriceLabel}</span>
   </header>
 
   {#if resolved.rows.length === 0}
-    <div class="empty">{resolved.emptyLabel}</div>
+    <div class="empty">{model.emptyLabel ?? msg.waitingDepth}</div>
   {:else}
     <div class="ladder" role="table" aria-label={`${resolved.symbol} order book ladder`}>
-      <div class="head">卖量</div>
-      <div class="head price">价格</div>
-      <div class="head">买量</div>
+      <div class="head">{msg.askSize}</div>
+      <div class="head price">{msg.price}</div>
+      <div class="head">{msg.bidSize}</div>
       {#each resolved.rows as row (row.price)}
         <div
           class={rowClass(row)}
@@ -67,13 +77,13 @@
           <span class="cell ask-cell">
             <i style={`width: ${row.askPercent}%`}></i>
             {#if row.workingOrderQty > 0}
-              <em class="work-tag" title="本账户挂单">挂{row.workingOrderQty}</em>
+              <em class="work-tag" title={msg.workingTitle}>{msg.workingBadge}{row.workingOrderQty}</em>
             {/if}
             <b>{row.askSizeLabel}</b>
           </span>
           <strong class="cell price-cell">
             {#if row.isPositionPrice}
-              <em class="pos-tag" title="持仓均价">持</em>
+              <em class="pos-tag" title={msg.positionTitle}>{msg.positionBadge}</em>
             {/if}
             {row.priceLabel}
           </strong>

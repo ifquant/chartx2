@@ -18,13 +18,83 @@ export type ChartxVisualTheme = Readonly<{
   metrics: Readonly<{ controlHeight: string; rowHeight: string; radius: string }>;
 }>;
 
+export type ChartxLocale = "zh-CN" | "en-US";
+
 export type ChartxMessages = Readonly<{
-  noChartData: string; noOrdersOrTrades: string; noRowSelected: string; detail: string; last: string;
+  noChartData: string;
+  noOrdersOrTrades: string;
+  noRowSelected: string;
+  detail: string;
+  last: string;
+  time: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+  volumeShort: string;
+  price: string;
+  averagePrice: string;
+  priceShort: string;
+  averagePriceShort: string;
 }>;
 
 export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
-  noChartData: "No chart data", noOrdersOrTrades: "No orders or trades",
-  noRowSelected: "No row selected", detail: "Detail", last: "Last",
+  noChartData: "No chart data",
+  noOrdersOrTrades: "No orders or trades",
+  noRowSelected: "No row selected",
+  detail: "Detail",
+  last: "Last",
+  time: "时间",
+  open: "开",
+  high: "高",
+  low: "低",
+  close: "收",
+  volume: "成交量",
+  volumeShort: "量",
+  price: "现价",
+  averagePrice: "均价",
+  priceShort: "现",
+  averagePriceShort: "均",
+});
+
+export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMessages>> = Object.freeze({
+  "zh-CN": Object.freeze({
+    noChartData: "暂无图表数据",
+    noOrdersOrTrades: "暂无委托或成交",
+    noRowSelected: "未选中任何行",
+    detail: "详情",
+    last: "最新",
+    time: "时间",
+    open: "开",
+    high: "高",
+    low: "低",
+    close: "收",
+    volume: "成交量",
+    volumeShort: "量",
+    price: "现价",
+    averagePrice: "均价",
+    priceShort: "现",
+    averagePriceShort: "均",
+  }),
+  "en-US": Object.freeze({
+    noChartData: "No chart data",
+    noOrdersOrTrades: "No orders or trades",
+    noRowSelected: "No row selected",
+    detail: "Detail",
+    last: "Last",
+    time: "Time",
+    open: "O",
+    high: "H",
+    low: "L",
+    close: "C",
+    volume: "Volume",
+    volumeShort: "Vol",
+    price: "Price",
+    averagePrice: "Avg",
+    priceShort: "P",
+    averagePriceShort: "Avg",
+  }),
 });
 
 export const DEFAULT_CHARTX_VISUAL_THEME: ChartxVisualTheme = Object.freeze({
@@ -161,7 +231,23 @@ export function mergeChartxMessages(messages?: Partial<ChartxMessages>): ChartxM
   return Object.freeze({ ...DEFAULT_CHARTX_MESSAGES, ...messages });
 }
 
-export type ChartxVisualProvider = Readonly<{ theme: ChartxVisualTheme; messages: ChartxMessages }>;
-export function createChartxVisualProvider(input: { theme?: ChartxVisualTheme; messages?: Partial<ChartxMessages> } = {}): ChartxVisualProvider {
-  return Object.freeze({ theme: input.theme ?? DEFAULT_CHARTX_VISUAL_THEME, messages: mergeChartxMessages(input.messages) });
+export function resolveChartxMessages(
+  locale?: ChartxLocale,
+  overrides?: Partial<ChartxMessages>,
+): ChartxMessages {
+  const base = locale ? CHARTX_MESSAGES_BY_LOCALE[locale] : DEFAULT_CHARTX_MESSAGES;
+  return Object.freeze({ ...base, ...overrides });
+}
+
+export type ChartxVisualProvider = Readonly<{ theme: ChartxVisualTheme; messages: ChartxMessages; locale?: ChartxLocale }>;
+export function createChartxVisualProvider(input: {
+  theme?: ChartxVisualTheme;
+  messages?: Partial<ChartxMessages>;
+  locale?: ChartxLocale;
+} = {}): ChartxVisualProvider {
+  return Object.freeze({
+    theme: input.theme ?? DEFAULT_CHARTX_VISUAL_THEME,
+    messages: resolveChartxMessages(input.locale, input.messages),
+    ...(input.locale ? { locale: input.locale } : {}),
+  });
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  resolveOrderBookLadderMessages,
   resolveOrderBookLadderModel,
   type OrderBookLadderModel,
 } from "../../src/lib/public/order-book-ladder-surface";
@@ -123,5 +124,31 @@ describe("order book ladder surface model", () => {
     expect(resolved.rows[0].isPositionPrice).toBe(false);
     expect(resolved.rows[2].isPositionPrice).toBe(true);
     expect(resolved.rows[2].workingOrderQty).toBe(0);
+  });
+
+  it("resolves bilingual order-book ladder labels and depth badges", () => {
+    const enResolved = resolveOrderBookLadderModel(
+      {
+        symbol: "rb2605",
+        depthMode: "level-5",
+        lastPrice: 3718,
+        priceTick: 1,
+        levels: [{ price: 3718, bidSize: 10 }],
+      },
+      "en-US",
+    );
+    expect(enResolved.depthLabel).toBe("L5");
+    expect(resolveOrderBookLadderMessages("en-US")).toMatchObject({
+      last: "Last",
+      askSize: "Ask",
+      price: "Price",
+      bidSize: "Bid",
+    });
+    expect(resolveOrderBookLadderMessages("zh-CN")).toMatchObject({
+      last: "最新",
+      askSize: "卖量",
+      price: "价格",
+      bidSize: "买量",
+    });
   });
 });

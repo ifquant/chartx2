@@ -24,5 +24,6 @@ describe("chart axis format helpers", () => {
     expect(formatTimeAxisLabel(42)).toBe("T 42");
     expect(formatTimeAxisLabel(42, (value) => `T:${value}`)).toBe("T:42");
     expect(formatTimeAxisLabel(Date.UTC(2024, 0, 1, 9, 30))).toMatch(/^\d{2}:\d{2}$/);
+    expect(formatTimeAxisLabel(Math.floor(Date.UTC(2026, 11, 1, 1, 0) / 1000))).toMatch(/^\d{2}:\d{2}$/);
   });
 });

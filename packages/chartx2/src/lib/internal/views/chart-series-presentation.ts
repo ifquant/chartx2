@@ -1,5 +1,6 @@
 type FormatterOptions = {
   valueFormatter?: ((value: number) => string) | null;
+  title?: string | null;
 };
 
 type MarkerPosition = "aboveBar" | "belowBar" | "inBar";
@@ -40,6 +41,9 @@ export function applySeriesFormatterOptions(
 ): void {
   if (options.valueFormatter !== undefined) {
     seriesOptions.valueFormatter = options.valueFormatter;
+  }
+  if (options.title !== undefined) {
+    seriesOptions.title = options.title;
   }
 }
 

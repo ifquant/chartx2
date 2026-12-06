@@ -33,13 +33,15 @@ export function formatTimeAxisLabel(
   if (formatter !== null) {
     return formatter(value);
   }
-  if (Math.abs(value) < 100_000_000_000) {
+  const absolute = Math.abs(value);
+  if (absolute < 1_000_000_000) {
     return `T ${value}`;
   }
+  const timestampMs = absolute < 100_000_000_000 ? value * 1000 : value;
 
   return new Intl.DateTimeFormat("en-US", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).format(new Date(value));
+  }).format(new Date(timestampMs));
 }

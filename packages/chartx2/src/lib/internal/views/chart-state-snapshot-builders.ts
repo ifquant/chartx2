@@ -108,6 +108,9 @@ function sanitizeSeriesOptions(
   if (snapshot.valueFormatter === null) {
     delete snapshot.valueFormatter;
   }
+  if (snapshot.title === null) {
+    delete snapshot.title;
+  }
 
   if (kind === "line") {
     delete snapshot.kagiYangColor;

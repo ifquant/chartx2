@@ -90,7 +90,7 @@ export function drawPriceAxis(
       text,
       x: resolvePriceAxisTagX(context, layout, options, text),
       y: resolvePriceAxisTagY(layout.top + paneTop + paneHeight * ratio, paneLabelTop, paneLabelBottom),
-      maxWidth: options.priceAxisPosition === "left" ? resolveLeftPriceAxisTagMaxWidth(layout) : undefined,
+      maxWidth: resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition),
     };
   });
 
@@ -109,7 +109,7 @@ export function drawPriceAxis(
         text,
         x: resolvePriceAxisTagX(context, layout, options, text),
         y: resolvePriceAxisTagY(layout.top + paneTop + crosshair.y, paneLabelTop, paneLabelBottom),
-        maxWidth: options.priceAxisPosition === "left" ? resolveLeftPriceAxisTagMaxWidth(layout) : undefined,
+        maxWidth: resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition),
         active: true,
       }, options);
     }
@@ -143,7 +143,7 @@ export function buildMagnetAxisTag(
     text: `MAG ${guide.source?.toUpperCase() ?? "PRICE"} ${formatPriceAxisLabel(guide.price, formatter)}`,
     x: axisPosition === "left" ? 4 : layout.width - layout.right + 6,
     y: layout.top + paneTop + y - 9,
-    maxWidth: axisPosition === "left" ? resolveLeftPriceAxisTagMaxWidth(layout) : undefined,
+    maxWidth: resolvePriceAxisTagMaxWidth(layout, axisPosition),
     backgroundColor: tagStyle?.background ?? guide.color,
     borderColor: tagStyle?.border ?? guide.color,
     textColor: tagStyle?.text,
@@ -317,6 +317,16 @@ function resolvePriceAxisTagX(
 
 function resolveLeftPriceAxisTagMaxWidth(layout: Layout): number {
   return Math.max(18, layout.left - 10);
+}
+
+function resolvePriceAxisTagMaxWidth(
+  layout: Layout,
+  position: "left" | "right",
+): number | undefined {
+  if (position === "left") {
+    return resolveLeftPriceAxisTagMaxWidth(layout);
+  }
+  return layout.right >= 36 ? Math.max(24, layout.right - 10) : undefined;
 }
 
 function fitAxisTagText(

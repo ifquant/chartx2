@@ -22,11 +22,13 @@ describe("chart series build owner", () => {
       pointFigureAtrLength: 14,
       pointFigurePercentageValue: 1,
       valueFormatter: null,
+      title: null,
     },
     barOptions: {
       upColor: "#0f0",
       downColor: "#f00",
       valueFormatter: null,
+      title: null,
     },
     lineOptions: {
       color: "#00f",
@@ -41,6 +43,7 @@ describe("chart series build owner", () => {
       kagiAtrLength: 14,
       kagiPercentageValue: 1,
       valueFormatter: null,
+      title: null,
     },
     areaOptions: {
       lineColor: "#00f",
@@ -48,6 +51,7 @@ describe("chart series build owner", () => {
       topColor: "#0ff",
       bottomColor: "#00a",
       valueFormatter: null,
+      title: null,
     },
     baselineOptions: {
       baseValue: 0,
@@ -59,16 +63,19 @@ describe("chart series build owner", () => {
       bottomLineColor: "#f00",
       lineWidth: 2,
       valueFormatter: null,
+      title: null,
     },
     histogramOptions: {
       upColor: "#999",
       downColor: "#666",
       valueFormatter: null,
+      title: null,
     },
     volumeOptions: {
       upColor: "#0f0",
       downColor: "#f00",
       valueFormatter: null,
+      title: null,
     },
   };
 

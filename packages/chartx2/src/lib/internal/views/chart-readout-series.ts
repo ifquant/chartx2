@@ -49,7 +49,7 @@ export function buildReadoutSeriesForPrimary<
     const value = resolveSeriesReadoutValue(rows, crosshair, deps.timeScale);
     return [{
       id: source.id,
-      label: source.label,
+      label: resolveSeriesLabel(source),
       kind: source.kind,
       value,
       formattedValue: deps.formatValue(source, value),
@@ -74,7 +74,7 @@ export function buildReadoutSeriesForPane<
     const value = resolveSeriesReadoutValue(rows, crosshair, deps.timeScale);
     return {
       id: state.id,
-      label: state.label,
+      label: resolveSeriesLabel(state),
       kind: state.kind,
       value,
       formattedValue: deps.formatValue(state, value),
@@ -99,6 +99,11 @@ function resolveSeriesReadoutValue(
   const logical = Math.round(timeScale.coordinateToLogical(crosshair.x));
   const row = findNearestRowByLogical(rows, logical);
   return row?.value[3] ?? null;
+}
+
+function resolveSeriesLabel(state: ReadoutSeriesState): string {
+  const custom = (state.options as { title?: string | null } | null | undefined)?.title?.trim();
+  return custom && custom.length > 0 ? custom : state.label;
 }
 
 function resolveSeriesColor(state: ReadoutSeriesState): string {

@@ -223,6 +223,7 @@ export type PhaseOneSeriesValueFormatter = (value: number) => string;
 
 type PhaseOneSeriesFormatterOptions = {
   valueFormatter?: PhaseOneSeriesValueFormatter | null;
+  title?: string | null;
 };
 
 export type PhaseOneCandlestickSeriesOptions = PhaseOneSeriesFormatterOptions & {

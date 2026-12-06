@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { Snippet } from "svelte";
   import {
     createChartxPhaseOneChart,
@@ -16,7 +16,11 @@
     type PhaseOneVolumeData,
     type PhaseOneVolumeSeriesApi,
   } from "../public/market";
-  import { formatVolumeAxisLabel } from "../internal/views/chart-axis-format";
+  import {
+    formatPriceAxisLabel,
+    formatTimeAxisLabel,
+    formatVolumeAxisLabel,
+  } from "../internal/views/chart-axis-format";
   import {
     consumePhaseOneMarketChartTimeFocusCommand,
     mintPhaseOneMarketChartMountLifecycleReceipt,
@@ -153,6 +157,7 @@
   let mountGeneration = $state(0);
   let markerGeometrySnapshot = $state<PhaseOneMarkerGeometrySnapshot>({ revision: 0, markers: [] });
   let lastDataIdentityKey: string | undefined;
+  let lastMainSeriesTitle = "";
   let activeKeyboardMarkerId = $state<string | null>(null);
   let pointerCycle: MarkerPointerCycle | null = null;
   let markerPointerDown: Readonly<{ markerId: string; pointerId: number; x: number; y: number }> | null = null;
@@ -183,6 +188,46 @@
       price: "--",
       averagePrice: "--",
       volume: "--",
+    };
+  }
+
+  function createLatestBarReadout(): ReadoutState {
+    const formatPrice = (v: number) =>
+      formatPriceAxisLabel(v, model.priceFormatter ?? null);
+    const formatTime = (t: number) =>
+      formatTimeAxisLabel(t, model.timeFormatter ?? null);
+    if (resolvePhaseOneMarketChartDisplayMode(model) === "intraday-timeshare") {
+      const lastPt = model.intradayTimeshare?.points.at(-1);
+      if (!lastPt) {
+        return createEmptyReadout();
+      }
+      return {
+        time: formatTime(lastPt.time),
+        open: "--",
+        high: "--",
+        low: "--",
+        close: "--",
+        price: formatPrice(lastPt.price),
+        averagePrice:
+          lastPt.averagePrice === undefined ? "--" : formatPrice(lastPt.averagePrice),
+        volume:
+          lastPt.volume === undefined ? "--" : formatVolumeAxisLabel(lastPt.volume),
+      };
+    }
+    const lastBar = model.bars.at(-1);
+    if (!lastBar) {
+      return createEmptyReadout();
+    }
+    const vol = findVolumeAtTime(model.volume ?? [], lastBar.time);
+    return {
+      time: formatTime(lastBar.time),
+      open: formatPrice(lastBar.open),
+      high: formatPrice(lastBar.high),
+      low: formatPrice(lastBar.low),
+      close: formatPrice(lastBar.close),
+      price: formatPrice(lastBar.close),
+      averagePrice: "--",
+      volume: vol === null ? "--" : formatVolumeAxisLabel(vol),
     };
   }
 
@@ -231,6 +276,7 @@
     activePriceLineHandles = [];
     activeDrawingHandles = [];
     activeGenerationAxisReady = false;
+    lastMainSeriesTitle = "";
   }
 
   function clearActiveDrawings(): void {
@@ -624,9 +670,13 @@
 
   function applyReadout(event: PhaseOneCrosshairMoveEvent): void {
     if (!event.active) {
-      readout = createEmptyReadout();
-      readoutTooltip = { visible: false, x: 0, y: 0 };
-      markerTooltip = null;
+      readout = createLatestBarReadout();
+      if (readoutTooltip.visible) {
+        readoutTooltip = { visible: false, x: 0, y: 0 };
+      }
+      if (markerTooltip !== null) {
+        markerTooltip = null;
+      }
       return;
     }
     const avgPt = event.time === null
@@ -714,6 +764,11 @@
       const points = model.intradayTimeshare?.points ?? [];
       const previousClose = model.intradayTimeshare?.previousClose;
 
+      const nextTitle = `${model.symbol} 分时`.trim();
+      if (nextTitle !== lastMainSeriesTitle) {
+        lastMainSeriesTitle = nextTitle;
+        timesharePriceSeries.applyOptions({ title: nextTitle });
+      }
       timesharePriceSeries.setData(points.map(({ time, price }) => ({ time, value: price })));
       timesharePriceSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
       syncPriceLines(timesharePriceSeries);
@@ -744,11 +799,21 @@
           scheduleVirtualRangeReport();
         }
       }
+      untrack(() => {
+        if (!readoutTooltip.visible) {
+          readout = createLatestBarReadout();
+        }
+      });
       return;
     }
 
     if (candleSeries === null) {
       return;
+    }
+    const nextTitle = `${model.symbol} ${model.timeframeLabel}`.trim();
+    if (nextTitle !== lastMainSeriesTitle) {
+      lastMainSeriesTitle = nextTitle;
+      candleSeries.applyOptions({ title: nextTitle });
     }
     candleSeries.setData(model.bars);
     candleSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
@@ -778,6 +843,11 @@
       } else {
         scheduleVirtualRangeReport();
       }
+      untrack(() => {
+        if (!readoutTooltip.visible) {
+          readout = createLatestBarReadout();
+        }
+      });
     }
   }
 
@@ -805,6 +875,13 @@
       ...model.chartOptions,
       layout: {
         paneGap: 1,
+        plotInsets: {
+          top: 12,
+          right: 78,
+          bottom: 30,
+          left: 12,
+          ...(model.chartOptions?.layout?.plotInsets ?? {}),
+        },
         ...(model.chartOptions?.layout ?? {}),
       },
       crosshair: model.chartOptions?.crosshair,
@@ -816,6 +893,7 @@
       const points = model.intradayTimeshare?.points ?? [];
       timesharePriceSeries = chart.addLineSeries();
       timesharePriceSeries.applyOptions({
+        title: `${model.symbol} 分时`.trim(),
         color: visualTheme.colors.primarySeries,
         lineWidth: 2,
       });
@@ -823,6 +901,7 @@
       if (points.some((point) => point.averagePrice !== undefined)) {
         timeshareAverageSeries = chart.addOverlaySeries();
         timeshareAverageSeries.applyOptions({
+          title: "均价",
           color: visualTheme.colors.secondarySeries,
           lineWidth: 1,
         });
@@ -831,6 +910,7 @@
       if (model.intradayTimeshare?.previousClose !== undefined) {
         timeshareBaselineSeries = chart.addOverlaySeries();
         timeshareBaselineSeries.applyOptions({
+          title: "昨结",
           color: visualTheme.colors.mutedText,
           lineWidth: 1,
         });
@@ -839,14 +919,19 @@
       if (points.some((point) => point.volume !== undefined)) {
         const volumePane = chart.addPane({ height: 112 });
         volumeSeries = chart.addVolumeSeries({ pane: volumePane });
+        volumeSeries.applyOptions({ title: "VOL" });
       }
     } else {
       candleSeries = chart.addCandlestickSeries();
+      candleSeries.applyOptions({
+        title: `${model.symbol} ${model.timeframeLabel}`.trim(),
+      });
 
       const nextOverlaySeries: PhaseOneLineSeriesApi[] = [];
       for (const overlayLine of resolvePhaseOneMarketChartOverlayLines(model)) {
         const nextSeries = chart.addOverlaySeries();
         nextSeries.applyOptions({
+          title: overlayLine.label || overlayLine.id,
           color: overlayLine.color ?? visualTheme.colors.primarySeries,
           lineWidth: overlayLine.lineWidth ?? 1,
         });
@@ -857,6 +942,7 @@
       if ((model.volume?.length ?? 0) > 0) {
         const volumePane = chart.addPane({ height: 112 });
         volumeSeries = chart.addVolumeSeries({ pane: volumePane });
+        volumeSeries.applyOptions({ title: "VOL" });
       }
 
       const nextIndicatorSeries: Array<PhaseOneVolumeSeriesApi | PhaseOneHistogramSeriesApi | PhaseOneLineSeriesApi> = [];
@@ -866,6 +952,7 @@
           if (series.kind === "volume") {
             const nextSeries = chart.addVolumeSeries({ pane: chartPane });
             nextSeries.applyOptions({
+              title: series.label || series.id,
               upColor: series.color ?? visualTheme.colors.mutedText,
               downColor: series.color ?? visualTheme.colors.mutedText,
             });
@@ -875,6 +962,7 @@
           if (series.kind === "histogram") {
             const nextSeries = chart.addHistogramSeries({ pane: chartPane });
             nextSeries.applyOptions({
+              title: series.label || series.id,
               upColor: series.color ?? visualTheme.colors.positive,
               downColor: series.color ?? visualTheme.colors.negative,
             });
@@ -883,6 +971,7 @@
           }
           const nextSeries = chart.addLineSeries({ pane: chartPane });
           nextSeries.applyOptions({
+            title: series.label || series.id,
             color: series.color ?? visualTheme.colors.primarySeries,
             lineWidth: 1,
           });
@@ -1085,7 +1174,7 @@
     <strong>{model.symbol}</strong>
     <span>{model.timeframeLabel}</span>
     {#if readoutDisplay === "inline"}
-      <span>T {readout.time}</span>
+      <span class="readout-time">{readout.time}</span>
       {#if readoutMode === "timeshare"}
         <span>现 {readout.price}</span>
         <span>均 {readout.averagePrice}</span>
@@ -1321,14 +1410,16 @@
   }
 
   .readout-tooltip span {
-    color: #607279;
+    color: var(--chartx-text-muted, #607279);
   }
 
   .readout-tooltip strong {
     min-width: 0;
     overflow: hidden;
-    color: #17252b;
-    font-weight: 760;
+    color: var(--chartx-text-primary, #17252b);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
     text-align: right;
     text-overflow: ellipsis;
   }
@@ -1336,7 +1427,7 @@
   .readout-tooltip .marker-tooltip-row {
     grid-template-columns: minmax(0, 1fr);
     margin-top: 2px;
-    border-top: 1px solid rgba(96, 114, 121, 0.18);
+    border-top: 1px solid var(--chartx-border, rgba(96, 114, 121, 0.18));
     padding-top: 4px;
   }
 
@@ -1349,12 +1440,12 @@
     display: grid;
     place-items: center;
     padding: 16px;
-    color: #607279;
+    color: var(--chartx-text-muted, #607279);
     font-size: 12px;
     background:
-      linear-gradient(#eef2f4 1px, transparent 1px),
-      linear-gradient(90deg, #eef2f4 1px, transparent 1px),
-      #fbfdfd;
+      linear-gradient(var(--chartx-grid-major, #eef2f4) 1px, transparent 1px),
+      linear-gradient(90deg, var(--chartx-grid-major, #eef2f4) 1px, transparent 1px),
+      var(--chartx-surface-canvas, #fbfdfd);
     background-size: 42px 34px;
   }
 
@@ -1364,18 +1455,24 @@
     gap: 10px;
     min-width: 0;
     padding: 0 8px;
-    border-top: 1px solid #d9e2e6;
-    background: #f8faf9;
-    color: #33434b;
+    border-top: 1px solid var(--chartx-border, #d9e2e6);
+    background: var(--chartx-surface-pane, #f8faf9);
+    color: var(--chartx-text-primary, #33434b);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
     font-size: 11px;
     white-space: nowrap;
     overflow: hidden;
   }
 
+  .readout-time {
+    color: var(--chartx-text-muted, #607279);
+  }
+
   .market-chart-surface.readout-top .readout {
     grid-row: 1;
     border-top: 0;
-    border-bottom: 1px solid #d9e2e6;
+    border-bottom: 1px solid var(--chartx-border, #d9e2e6);
   }
 
   .market-chart-surface.compact .readout {
@@ -1394,7 +1491,8 @@
 
   .status {
     margin-left: auto;
-    color: #607279;
+    color: var(--chartx-text-muted, #607279);
+    font-family: var(--chartx-font-ui, Inter, ui-sans-serif, system-ui, sans-serif);
   }
 
   .readout-actions {
@@ -1412,16 +1510,16 @@
     place-items: center;
     padding: 0 5px;
     border: 0;
-    border-left: 1px solid #d9e2e6;
+    border-left: 1px solid var(--chartx-border, #d9e2e6);
     background: transparent;
-    color: #607279;
+    color: var(--chartx-text-muted, #607279);
     font: inherit;
     cursor: pointer;
   }
 
   :global([data-phase-one-market-chart-readout-actions] button:hover) {
-    background: #e7f2f4;
-    color: #0f5964;
+    background: var(--chartx-surface-elevated, #e7f2f4);
+    color: var(--chartx-text-primary, #0f5964);
   }
 
   .right-dock {
@@ -1432,9 +1530,9 @@
     bottom: 0;
     min-width: 0;
     max-width: min(42%, 320px);
-    border-left: 1px solid #9faeb5;
-    background: #f8fafb;
-    box-shadow: -1px 0 0 rgba(255, 255, 255, 0.62);
+    border-left: 1px solid var(--chartx-border, #9faeb5);
+    background: var(--chartx-surface-pane, #f8fafb);
+    box-shadow: none;
     overflow: hidden;
   }
 

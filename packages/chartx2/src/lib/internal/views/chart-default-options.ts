@@ -115,6 +115,7 @@ export function createDefaultDrawingOptions(): RequiredDrawingOptions {
 export function createDefaultCandlestickOptions(): Required<PhaseOneCandlestickSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     upColor: UP_COLOR,
     downColor: DOWN_COLOR,
     wickColor: WICK_COLOR,
@@ -133,6 +134,7 @@ export function createDefaultCandlestickOptions(): Required<PhaseOneCandlestickS
 export function createDefaultBarOptions(): Required<PhaseOneBarSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     upColor: UP_COLOR,
     downColor: DOWN_COLOR,
   };
@@ -141,6 +143,7 @@ export function createDefaultBarOptions(): Required<PhaseOneBarSeriesOptions> {
 export function createDefaultLineOptions(): Required<PhaseOneLineSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     color: LINE_COLOR,
     lineWidth: 2,
     kagiYangColor: UP_COLOR,
@@ -182,6 +185,7 @@ export function createDefaultMovingAverageOptions(): Required<PhaseOneMovingAver
 export function createDefaultAreaOptions(): Required<PhaseOneAreaSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     lineColor: LINE_COLOR,
     lineWidth: 2,
     topColor: "rgba(63, 111, 216, 0.28)",
@@ -192,6 +196,7 @@ export function createDefaultAreaOptions(): Required<PhaseOneAreaSeriesOptions> 
 export function createDefaultBaselineOptions(): Required<PhaseOneBaselineSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     baseValue: 130,
     lineWidth: 2,
     topLineColor: UP_COLOR,
@@ -206,6 +211,7 @@ export function createDefaultBaselineOptions(): Required<PhaseOneBaselineSeriesO
 export function createDefaultHistogramOptions(): Required<PhaseOneHistogramSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     upColor: UP_COLOR,
     downColor: DOWN_COLOR,
   };
@@ -214,6 +220,7 @@ export function createDefaultHistogramOptions(): Required<PhaseOneHistogramSerie
 export function createDefaultVolumeOptions(): Required<PhaseOneVolumeSeriesOptions> {
   return {
     valueFormatter: null,
+    title: null,
     upColor: UP_COLOR,
     downColor: DOWN_COLOR,
   };

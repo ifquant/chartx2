@@ -1038,15 +1038,25 @@
   }
 
   .metric-card.positive {
-    border-color: rgba(34, 197, 94, 0.4);
+    border-color: color-mix(in srgb, var(--chartx-market-positive, #22c55e) 42%, transparent);
+  }
+
+  .metric-card.positive .metric-value {
+    color: var(--chartx-market-positive, #22c55e);
   }
 
   .metric-card.negative {
-    border-color: rgba(248, 113, 113, 0.4);
+    border-color: color-mix(in srgb, var(--chartx-market-negative, #f87171) 42%, transparent);
+  }
+
+  .metric-card.negative .metric-value {
+    color: var(--chartx-market-negative, #f87171);
   }
 
   .metric-value {
-    font-size: 1.1rem;
+    font-size: 1.05rem;
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
   }
 
   .state-banner {
@@ -1103,35 +1113,53 @@
   }
 
   .drawdown-area-path {
-    fill: rgba(239, 68, 68, 0.22);
+    fill: color-mix(in srgb, var(--chartx-market-negative, #ef4444) 20%, transparent);
   }
 
   .drawdown-line-path {
     fill: none;
-    stroke: var(--chartx-state-error, #ef4444);
-    stroke-width: 1.5;
+    stroke: var(--chartx-market-negative, #ef4444);
+    stroke-width: 1.4;
     vector-effect: non-scaling-stroke;
   }
 
   .dd-val {
-    color: var(--chartx-state-error, #ef4444);
+    color: var(--chartx-market-negative, #ef4444);
     font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
   }
 
   .equity-point {
     position: absolute;
-    width: 0.55rem;
-    height: 0.55rem;
+    width: 0.72rem;
+    height: 0.72rem;
     transform: translate(-50%, -50%);
     border: 0;
     border-radius: 999px;
-    background: var(--chartx-series-primary, #38bdf8);
-    box-shadow: 0 0 0 1.5px var(--chartx-surface-canvas, rgba(15, 23, 42, 0.9));
+    background: transparent;
+    box-shadow: none;
     cursor: pointer;
     padding: 0;
   }
 
-  .equity-point.active {
+  .equity-point::after {
+    content: "";
+    display: block;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin: auto;
+    border-radius: 999px;
+    background: transparent;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .equity-point:hover::after,
+  .equity-point:focus-visible::after {
+    background: var(--chartx-series-primary, #38bdf8);
+    box-shadow: 0 0 0 2px var(--chartx-surface-canvas, #0b0e14);
+  }
+
+  .equity-point.active::after {
     background: #f8fafc;
     box-shadow: 0 0 0 2px var(--chartx-focus, #2962ff);
   }
@@ -1175,11 +1203,13 @@
   }
 
   .trade-side.long {
-    background: rgba(34, 197, 94, 0.16);
+    background: color-mix(in srgb, var(--chartx-market-positive, #22c55e) 16%, transparent);
+    color: var(--chartx-market-positive, #22c55e);
   }
 
   .trade-side.short {
-    background: rgba(248, 113, 113, 0.16);
+    background: color-mix(in srgb, var(--chartx-market-negative, #f87171) 16%, transparent);
+    color: var(--chartx-market-negative, #f87171);
   }
 
   .trade-symbol {
@@ -1188,6 +1218,8 @@
 
   .trade-pnl-cell {
     align-items: flex-end;
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
   }
 
   .section-empty {

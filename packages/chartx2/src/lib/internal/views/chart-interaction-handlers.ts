@@ -5,7 +5,8 @@ import {
 import {
   calculateBaseBarSpacing,
   clamp,
-  measureLayout,
+  invalidateMeasuredLayout,
+  measureLayoutCached,
   resolveBarSpacing,
   resolvePanePoint,
   type LayoutGeometry,
@@ -55,6 +56,8 @@ export function createChartInteractionHandlers<Readout>(deps: {
   setDrawingDragState(state: DrawingDragState | null): void;
   getPaneResizeState(): PaneResizeState | null;
   setPaneResizeState(state: PaneResizeState | null): void;
+  getHoveredDrawingId?: () => string | null;
+  getHoveredDrawingHandle?: () => DrawingDragHandle | null;
   setHoveredDrawingId(id: string | null): void;
   setHoveredDrawingHandle(handle: DrawingDragHandle | null): void;
   clearDrawingSnapGuide(): void;
@@ -77,6 +80,7 @@ export function createChartInteractionHandlers<Readout>(deps: {
   ): void;
   focusCanvas(): void;
   renderCanvas(canvas: HTMLCanvasElement): void;
+  renderOverlayCanvas?: (canvas: HTMLCanvasElement) => void;
   selectDrawing(id: string | null): void;
   buildReadout(point: PanePoint | null, layout: LayoutGeometry): Readout;
   emitClick(readout: Readout, point: PanePoint | null): void;
@@ -97,7 +101,7 @@ export function createChartInteractionHandlers<Readout>(deps: {
     const canvas = deps.getCanvas();
     return canvas === null
       ? deps.defaultLayout
-      : measureLayout(canvas, deps.defaultLayout, deps.getManualLayout());
+      : measureLayoutCached(canvas, deps.defaultLayout, deps.getManualLayout());
   };
 
   const paneLayoutOwner = createChartPaneLayoutOwner({
@@ -124,6 +128,15 @@ export function createChartInteractionHandlers<Readout>(deps: {
     }
   };
 
+  const renderOverlayIfAttached = deps.renderOverlayCanvas === undefined
+    ? undefined
+    : (): void => {
+        const canvas = deps.getCanvas();
+        if (canvas !== null) {
+          deps.renderOverlayCanvas!(canvas);
+        }
+      };
+
   const setCursor = (cursor: string): void => {
     const canvas = deps.getCanvas();
     if (canvas !== null) {
@@ -134,6 +147,9 @@ export function createChartInteractionHandlers<Readout>(deps: {
   return {
     handleResize: () => {
       const canvas = deps.getCanvas();
+      if (canvas !== null) {
+        invalidateMeasuredLayout(canvas);
+      }
       if (canvas !== null && deps.getManualLayout() === null) {
         deps.renderCanvas(canvas);
       }
@@ -162,6 +178,7 @@ export function createChartInteractionHandlers<Readout>(deps: {
         },
         setCursor,
         render: renderIfAttached,
+        renderOverlay: renderOverlayIfAttached,
         hasDragState: () => deps.getDragState() !== null,
         getDragState: () => deps.getDragState(),
         getPointCount: () => deps.getPointCount(),
@@ -182,6 +199,8 @@ export function createChartInteractionHandlers<Readout>(deps: {
           deps.resolveHitDrawing(point, layout, paneFrames as readonly PaneFrame[]),
         resolveSelectedTrendLineDragHandle: (point, layout, paneFrames) =>
           deps.resolveSelectedTrendLineDragHandle(point, layout, paneFrames as readonly PaneFrame[]),
+        getHoveredDrawingId: deps.getHoveredDrawingId,
+        getHoveredDrawingHandle: deps.getHoveredDrawingHandle,
         setHoveredDrawingId: (id) => {
           deps.setHoveredDrawingId(id);
         },
@@ -209,8 +228,11 @@ export function createChartInteractionHandlers<Readout>(deps: {
         clearDrawingSnapGuide: () => {
           deps.clearDrawingSnapGuide();
         },
+        getHoveredDrawingId: deps.getHoveredDrawingId,
+        getHoveredDrawingHandle: deps.getHoveredDrawingHandle,
         setCursor,
         render: renderIfAttached,
+        renderOverlay: renderOverlayIfAttached,
       });
     },
     handlePointerDown: (event) => {

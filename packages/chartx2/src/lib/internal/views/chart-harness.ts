@@ -16,7 +16,8 @@ import { createChartInteractionShellOwner } from "./chart-interaction-shell-owne
 import { createChartHandlerRegistry } from "./chart-handler-registry";
 import { createChartEventSubscriptionOwner } from "./chart-event-subscription-owner";
 import {
-  measureLayout,
+  invalidateMeasuredLayout,
+  measureLayoutCached,
   reservePriceAxisInset,
   resolveBarSpacing,
 } from "./chart-layout-geometry";
@@ -163,8 +164,8 @@ export class PhaseOneChartHarness {
   });
   private readonly renderInvalidation = createChartRenderInvalidation({
     getCanvas: () => this.adapterState.canvas(),
-    renderCanvas: (canvas) => {
-      this.render(canvas);
+    renderCanvas: (canvas, layer) => {
+      this.render(canvas, layer);
     },
   });
 
@@ -323,7 +324,7 @@ export class PhaseOneChartHarness {
       const canvas = this.adapterState.canvas();
       return canvas === null
         ? this.layoutGeometry()
-        : measureLayout(canvas, this.layoutGeometry(), this.viewState.manualLayout(), {
+        : measureLayoutCached(canvas, this.layoutGeometry(), this.viewState.manualLayout(), {
           fitContainerHeight: this.chartOptions.fitContainerHeight,
         });
     },
@@ -398,7 +399,7 @@ export class PhaseOneChartHarness {
     PhaseOneTradeLocationState
   >({
     dpr: () => window.devicePixelRatio || 1,
-    getLayout: (canvas) => measureLayout(canvas, this.layoutGeometry(), this.viewState.manualLayout(), {
+    getLayout: (canvas) => measureLayoutCached(canvas, this.layoutGeometry(), this.viewState.manualLayout(), {
       fitContainerHeight: this.chartOptions.fitContainerHeight,
     }),
     getChartOptions: () => this.chartOptions,
@@ -720,8 +721,14 @@ export class PhaseOneChartHarness {
     focusCanvas: () => {
       this.adapterState.canvas()?.focus({ preventScroll: true });
     },
-    renderCanvas: (canvas) => {
-      this.render(canvas);
+    renderCanvas: () => {
+      this.renderInvalidation.renderIfAttached();
+    },
+    renderOverlayCanvas: () => {
+      this.renderInvalidation.renderOverlayIfAttached();
+    },
+    renderCanvasImmediate: (canvas) => {
+      this.render(canvas, "full");
     },
     buildReadout: (point, layout) => this.renderCoordinator.buildReadout(point, layout),
     emitClick: (readout, point) => {
@@ -737,6 +744,8 @@ export class PhaseOneChartHarness {
   private readonly publicShellOwner = createChartPublicShellOwner({
     applyVisualTheme: (theme) => this.applyVisualTheme(theme),
     detach: () => {
+      invalidateMeasuredLayout(this.adapterState.canvas());
+      this.renderInvalidation.cancel();
       this.interactionShellOwner.detach();
     },
     seriesCommandOwner: this.seriesCommandOwner,
@@ -752,8 +761,8 @@ export class PhaseOneChartHarness {
     sourceOwner: this.sourceOwner,
   });
 
-  private render(canvas: HTMLCanvasElement): void {
-    this.renderCoordinator.render(canvas);
+  private render(canvas: HTMLCanvasElement, layer: "full" | "overlay" = "full"): void {
+    this.renderCoordinator.render(canvas, layer);
   }
 
   public applyVisualTheme(theme: ChartxVisualTheme): void {

@@ -71,6 +71,67 @@ export function resolveBarSpacing(
   );
 }
 
+type MeasuredContainerCacheEntry = {
+  container: HTMLElement;
+  fitContainerHeight: boolean;
+  defaultWidth: number;
+  defaultHeight: number;
+  width: number;
+  height: number;
+};
+
+const MEASURED_LAYOUT_CACHE = new WeakMap<HTMLCanvasElement, MeasuredContainerCacheEntry>();
+
+export function invalidateMeasuredLayout(canvas: HTMLCanvasElement | null): void {
+  if (canvas !== null) {
+    MEASURED_LAYOUT_CACHE.delete(canvas);
+  }
+}
+
+export function measureLayoutCached<LayoutType extends LayoutGeometry>(
+  canvas: HTMLCanvasElement,
+  defaultLayout: LayoutType,
+  manualLayout: ManualLayout | null = null,
+  options: LayoutMeasureOptions = {},
+): LayoutType {
+  if (manualLayout !== null) {
+    return {
+      ...defaultLayout,
+      width: manualLayout.width,
+      height: manualLayout.height,
+    };
+  }
+  const container = canvas.parentElement;
+  if (container === null) {
+    return defaultLayout;
+  }
+  const fit = Boolean(options.fitContainerHeight);
+  const cached = MEASURED_LAYOUT_CACHE.get(canvas);
+  if (
+    cached !== undefined
+    && cached.container === container
+    && cached.fitContainerHeight === fit
+    && cached.defaultWidth === defaultLayout.width
+    && cached.defaultHeight === defaultLayout.height
+  ) {
+    return {
+      ...defaultLayout,
+      width: cached.width,
+      height: cached.height,
+    };
+  }
+  const measured = measureLayout(canvas, defaultLayout, null, options);
+  MEASURED_LAYOUT_CACHE.set(canvas, {
+    container,
+    fitContainerHeight: fit,
+    defaultWidth: defaultLayout.width,
+    defaultHeight: defaultLayout.height,
+    width: measured.width,
+    height: measured.height,
+  });
+  return measured;
+}
+
 export function measureLayout<LayoutType extends LayoutGeometry>(
   canvas: HTMLCanvasElement,
   defaultLayout: LayoutType,

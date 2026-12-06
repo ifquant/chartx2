@@ -1,9 +1,9 @@
 import {
   applyMainSeriesBuilder,
-  PlotRowValueIndex,
-  SeriesDataStore,
+  markTailUpdatedData,
   type OhlcDataPoint,
 } from "../model";
+import { assert } from "../helpers";
 
 type LineDataPoint = {
   time: number;
@@ -62,15 +62,21 @@ export function updateCanonicalData(
   data: readonly OhlcDataPoint<number>[],
   bar: OhlcDataPoint<number>,
 ): readonly OhlcDataPoint<number>[] {
-  const store = new SeriesDataStore<number>();
-  store.setData(data);
-  return store.update(bar).map((row) => ({
-    time: row.time,
-    open: row.value[PlotRowValueIndex.Open],
-    high: row.value[PlotRowValueIndex.High],
-    low: row.value[PlotRowValueIndex.Low],
-    close: row.value[PlotRowValueIndex.Close],
-  }));
+  if (data.length === 0) {
+    return [bar];
+  }
+  const last = data[data.length - 1]!;
+  if (bar.time === last.time) {
+    const next = data.slice();
+    next[next.length - 1] = bar;
+    markTailUpdatedData(next, data);
+    return next;
+  }
+  assert(last.time < bar.time, "series update must append a new bar or replace the latest bar");
+  const next = data.slice();
+  next.push(bar);
+  markTailUpdatedData(next, data);
+  return next;
 }
 
 export function applyMainSeriesBuilderData(

@@ -15,16 +15,41 @@ export interface OhlcDataPoint<TTime extends ChartTime = ChartTime> {
   readonly volume?: number;
 }
 
+const TAIL_UPDATED_BASE = new WeakMap<readonly OhlcDataPoint<any>[], readonly OhlcDataPoint<any>[]>();
+
+export function markTailUpdatedData<TTime extends ChartTime>(
+  next: readonly OhlcDataPoint<TTime>[],
+  previous: readonly OhlcDataPoint<TTime>[],
+): void {
+  TAIL_UPDATED_BASE.set(next, previous);
+}
+
 export class SeriesDataStore<TTime extends ChartTime = ChartTime> {
   private readonly plots = new PlotList<PlotRow<TTime>>();
-  private sourceData: readonly OhlcDataPoint<TTime>[] = [];
+  private sourceData: OhlcDataPoint<TTime>[] = [];
+  private lastInputRef: readonly OhlcDataPoint<TTime>[] | null = null;
+  private dataRevision = 0;
+
+  public revision(): number {
+    return this.dataRevision;
+  }
 
   public setData(data: readonly OhlcDataPoint<TTime>[]): readonly PlotRow<TTime>[] {
+    if (
+      this.lastInputRef !== null
+      && data.length > 0
+      && TAIL_UPDATED_BASE.get(data) === this.lastInputRef
+    ) {
+      this.lastInputRef = data;
+      return this.update(data[data.length - 1]!);
+    }
     validateOrderedBars(data);
     this.sourceData = [...data];
+    this.lastInputRef = data;
     const rows = createPlotRows(data);
     this.plots.setData(rows);
-    return rows;
+    this.dataRevision += 1;
+    return this.plots.rows();
   }
 
   public update(bar: OhlcDataPoint<TTime>): readonly PlotRow<TTime>[] {
@@ -32,18 +57,33 @@ export class SeriesDataStore<TTime extends ChartTime = ChartTime> {
       return this.setData([bar]);
     }
 
-    const next = [...this.sourceData];
-    const last = next[next.length - 1];
+    const lastIndex = this.sourceData.length - 1;
+    const last = this.sourceData[lastIndex]!;
     const comparison = compareTimes(last.time, bar.time);
 
     if (comparison === 0) {
-      next[next.length - 1] = bar;
-      return this.setData(next);
+      this.sourceData[lastIndex] = bar;
+      this.plots.updateLast({
+        index: lastIndex as TimePointIndex,
+        time: bar.time,
+        originalTime: bar.time,
+        value: [bar.open, bar.high, bar.low, bar.close],
+      });
+      this.dataRevision += 1;
+      return this.plots.rows();
     }
 
     assert(comparison < 0, "series update must append a new bar or replace the latest bar");
-    next.push(bar);
-    return this.setData(next);
+    const nextIndex = this.sourceData.length;
+    this.sourceData.push(bar);
+    this.plots.append({
+      index: nextIndex as TimePointIndex,
+      time: bar.time,
+      originalTime: bar.time,
+      value: [bar.open, bar.high, bar.low, bar.close],
+    });
+    this.dataRevision += 1;
+    return this.plots.rows();
   }
 
   public rows(): readonly PlotRow<TTime>[] {

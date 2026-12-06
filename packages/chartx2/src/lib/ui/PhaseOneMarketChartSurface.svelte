@@ -161,6 +161,16 @@
   let markerGeometrySnapshot = $state<PhaseOneMarkerGeometrySnapshot>({ revision: 0, markers: [] });
   let lastDataIdentityKey: string | undefined;
   let lastMainSeriesTitle = "";
+  let lastAppliedBars: readonly { time: number; open: number; high: number; low: number; close: number }[] | null = null;
+  let lastAppliedVolume: readonly PhaseOneVolumeData[] | null = null;
+  let lastAppliedOverlayData: Array<readonly { time: number; value: number }[] | null> = [];
+  let lastAppliedIndicatorData: Array<readonly { time: number; value: number }[] | null> = [];
+  let lastAppliedMarkersSignature: string | null = null;
+  let lastAppliedPriceLinesSignature: string | null = null;
+  let lastAppliedDrawingsSignature: string | null = null;
+  let lastAppliedPriceFormatter: ((value: number) => string) | null | undefined = undefined;
+  let lastAppliedVisiblePriceRangeKey: string | null = null;
+  let lastAppliedTimeFormatter: ((time: number) => string) | null | undefined = undefined;
   let activeKeyboardMarkerId = $state<string | null>(null);
   let pointerCycle: MarkerPointerCycle | null = null;
   let markerPointerDown: Readonly<{ markerId: string; pointerId: number; x: number; y: number }> | null = null;
@@ -248,13 +258,18 @@
   const activeDataLength = $derived(resolvePhaseOneMarketChartActiveDataLength(model));
   const resolvedMarkers = $derived(resolvePhaseOneMarketChartSurfaceMarkers(model));
   const resolvedPriceLines = $derived(resolvePhaseOneMarketChartPriceLines(model));
-  const visibleMarkers = $derived(resolvedMarkers.filter((marker) =>
-    markerGeometrySnapshot.markers.some((geometry) =>
-      geometry.paneId === "primary"
-      && geometry.markerId === marker.markerId
-      && geometry.time === marker.time
-    )
-  ));
+  const primaryMarkerGeometryByKey = $derived.by(() => {
+    const map = new Map<string, (typeof markerGeometrySnapshot.markers)[number]>();
+    for (const geometry of markerGeometrySnapshot.markers) {
+      if (geometry.paneId === "primary") {
+        map.set(`${geometry.markerId}:${geometry.time}`, geometry);
+      }
+    }
+    return map;
+  });
+  const visibleMarkers = $derived(
+    resolvedMarkers.filter((marker) => primaryMarkerGeometryByKey.has(`${marker.markerId}:${marker.time}`)),
+  );
   const keyboardMarkers = $derived(orderedKeyboardMarkerTargets(visibleMarkers));
 
   function destroyChart(): void {
@@ -280,6 +295,16 @@
     activeDrawingHandles = [];
     activeGenerationAxisReady = false;
     lastMainSeriesTitle = "";
+    lastAppliedBars = null;
+    lastAppliedVolume = null;
+    lastAppliedOverlayData = [];
+    lastAppliedIndicatorData = [];
+    lastAppliedMarkersSignature = null;
+    lastAppliedPriceLinesSignature = null;
+    lastAppliedDrawingsSignature = null;
+    lastAppliedPriceFormatter = undefined;
+    lastAppliedVisiblePriceRangeKey = null;
+    lastAppliedTimeFormatter = undefined;
   }
 
   function clearActiveDrawings(): void {
@@ -290,11 +315,23 @@
   }
 
   function syncDrawings(): void {
+    const drawings = resolvePhaseOneMarketChartDrawings(model);
+    const signature = drawings
+      .map((drawing) =>
+        drawing.kind === "horizontal-line"
+          ? `h:${drawing.price}:${drawing.title ?? ""}:${drawing.color ?? ""}:${drawing.lineWidth ?? ""}`
+          : `t:${drawing.startTime}:${drawing.startPrice}:${drawing.endTime}:${drawing.endPrice}:${drawing.color ?? ""}:${drawing.lineWidth ?? ""}`,
+      )
+      .join("|");
+    if (signature === lastAppliedDrawingsSignature) {
+      return;
+    }
+    lastAppliedDrawingsSignature = signature;
     clearActiveDrawings();
     if (chart === null) {
       return;
     }
-    for (const drawing of resolvePhaseOneMarketChartDrawings(model)) {
+    for (const drawing of drawings) {
       if (drawing.kind === "horizontal-line") {
         activeDrawingHandles.push(
           chart.addHorizontalLineDrawing(undefined, {
@@ -329,11 +366,19 @@
   }
 
   function syncPriceLines(target: PhaseOneCandlestickSeriesApi | PhaseOneLineSeriesApi | null): void {
+    const lines = resolvePhaseOneMarketChartPriceLines(model);
+    const signature = lines
+      .map((line) => `${line.id}:${line.price}:${line.title ?? ""}:${line.color ?? ""}:${line.lineWidth ?? ""}:${line.kind ?? ""}`)
+      .join("|");
+    if (signature === lastAppliedPriceLinesSignature) {
+      return;
+    }
+    lastAppliedPriceLinesSignature = signature;
     clearActivePriceLines();
     if (target === null) {
       return;
     }
-    for (const line of resolvePhaseOneMarketChartPriceLines(model)) {
+    for (const line of lines) {
       const defaultColor =
         line.kind === "position"
           ? visualTheme.colors.warning
@@ -367,11 +412,7 @@
   }
 
   function markerPositionStyle(marker: (typeof resolvedMarkers)[number]): string {
-    const geometry = markerGeometrySnapshot.markers.find((candidate) =>
-      candidate.paneId === "primary"
-      && candidate.markerId === marker.markerId
-      && candidate.time === marker.time
-    );
+    const geometry = primaryMarkerGeometryByKey.get(`${marker.markerId}:${marker.time}`);
     return geometry === undefined
       ? "display: none;"
       : `left: ${geometry.x - 12}px; top: ${geometry.y - 12}px;`;
@@ -469,18 +510,34 @@
   }
 
   function applyModelPriceFormatter(): void {
+    const nextFormatter = model.priceFormatter ?? null;
+    if (lastAppliedPriceFormatter === nextFormatter) {
+      return;
+    }
+    lastAppliedPriceFormatter = nextFormatter;
     chart?.priceScale().applyOptions({
-      priceFormatter: model.priceFormatter ?? null,
+      priceFormatter: nextFormatter,
     });
   }
 
   function applyModelPriceRange(): void {
-    chart?.priceScale().setVisibleRange(model.visiblePriceRange ?? null);
+    const range = model.visiblePriceRange ?? null;
+    const rangeKey = range === null ? "null" : `${range.minValue}:${range.maxValue}`;
+    if (lastAppliedVisiblePriceRangeKey === rangeKey) {
+      return;
+    }
+    lastAppliedVisiblePriceRangeKey = rangeKey;
+    chart?.priceScale().setVisibleRange(range);
   }
 
   function applyModelTimeFormatter(): void {
+    const nextFormatter = model.timeFormatter ?? null;
+    if (lastAppliedTimeFormatter === nextFormatter) {
+      return;
+    }
+    lastAppliedTimeFormatter = nextFormatter;
     chart?.timeScale().applyOptions({
-      tickMarkFormatter: model.timeFormatter ?? null,
+      tickMarkFormatter: nextFormatter,
     });
   }
 
@@ -741,12 +798,91 @@
   }
 
   function findVolumeAtTime(volume: readonly PhaseOneVolumeData[], time: number): number | null {
-    for (const item of volume) {
+    const count = volume.length;
+    if (count === 0) {
+      return null;
+    }
+    const last = volume[count - 1]!;
+    if (last.time === time) {
+      return last.value;
+    }
+    let low = 0;
+    let high = count - 1;
+    while (low <= high) {
+      const mid = (low + high) >>> 1;
+      const item = volume[mid]!;
       if (item.time === time) {
         return item.value;
       }
+      if (item.time < time) {
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
     }
     return null;
+  }
+
+  function canTailUpdateSeries<T extends { time: number }>(
+    prev: readonly T[] | null,
+    next: readonly T[],
+  ): boolean {
+    if (prev === null || prev.length < 2 || next.length < 2) {
+      return false;
+    }
+    const prevLen = prev.length;
+    const nextLen = next.length;
+    if (nextLen !== prevLen && nextLen !== prevLen + 1) {
+      return false;
+    }
+    if (prev[0]!.time !== next[0]!.time) {
+      return false;
+    }
+    const prefixEnd = nextLen === prevLen ? prevLen - 2 : prevLen - 1;
+    if (prev[prefixEnd]!.time !== next[prefixEnd]!.time) {
+      return false;
+    }
+    const prevTailTime = prev[prevLen - 1]!.time;
+    const nextTailTime = next[nextLen - 1]!.time;
+    if (nextLen === prevLen && nextTailTime !== prevTailTime) {
+      return false;
+    }
+    if (nextLen === prevLen + 1 && nextTailTime <= prevTailTime) {
+      return false;
+    }
+    if (nextLen <= 64) {
+      for (let i = 0; i <= prefixEnd; i += 1) {
+        if (prev[i] !== next[i]) {
+          const a = prev[i] as Record<string, unknown>;
+          const b = next[i] as Record<string, unknown>;
+          if (a.time !== b.time || a.close !== b.close || a.value !== b.value) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+    const mid = prefixEnd >>> 1;
+    const checkIndices = [0, mid, prefixEnd];
+    for (const idx of checkIndices) {
+      if (prev[idx] === next[idx]) continue;
+      const a = prev[idx] as Record<string, unknown>;
+      const b = next[idx] as Record<string, unknown>;
+      if (a.time !== b.time || a.close !== b.close || a.value !== b.value) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function computeMarkersSignature(markers: ReturnType<typeof resolvePhaseOneMarketChartSurfaceMarkers>): string {
+    if (markers.length === 0) return "";
+    const parts = new Array<string>(markers.length);
+    for (let i = 0; i < markers.length; i += 1) {
+      const m = markers[i]!;
+      parts[i] = `${m.markerId}:${m.time}:${m.position ?? ""}:${m.shape ?? ""}:${m.color ?? ""}:${m.text ?? ""}`;
+    }
+    return parts.join("|");
   }
 
   function readoutTooltipStyle(): string {
@@ -818,27 +954,74 @@
       lastMainSeriesTitle = nextTitle;
       candleSeries.applyOptions({ title: nextTitle });
     }
-    candleSeries.setData(model.bars);
-    candleSeries.setMarkers(resolvePhaseOneMarketChartSurfaceMarkers(model));
+    const nextBars = model.bars;
+    const didTailUpdateBars = canTailUpdateSeries(lastAppliedBars, nextBars);
+    if (didTailUpdateBars) {
+      candleSeries.update(nextBars[nextBars.length - 1]!);
+    } else if (lastAppliedBars !== nextBars) {
+      candleSeries.setData(nextBars);
+    }
+    lastAppliedBars = nextBars;
+
+    const nextMarkers = resolvePhaseOneMarketChartSurfaceMarkers(model);
+    const nextMarkersSig = computeMarkersSignature(nextMarkers);
+    if (nextMarkersSig !== lastAppliedMarkersSignature) {
+      lastAppliedMarkersSignature = nextMarkersSig;
+      candleSeries.setMarkers(nextMarkers);
+    }
     syncPriceLines(candleSeries);
     syncDrawings();
-    for (const [index, line] of resolvePhaseOneMarketChartOverlayLines(model).entries()) {
-      overlaySeries[index]?.setData(line.data);
+
+    const overlayLines = resolvePhaseOneMarketChartOverlayLines(model);
+    for (let index = 0; index < overlayLines.length; index += 1) {
+      const line = overlayLines[index]!;
+      const series = overlaySeries[index];
+      if (!series) continue;
+      const prevData = lastAppliedOverlayData[index] ?? null;
+      if (prevData === line.data) continue;
+      if (canTailUpdateSeries(prevData, line.data)) {
+        series.update(line.data[line.data.length - 1]!);
+      } else {
+        series.setData(line.data);
+      }
+      lastAppliedOverlayData[index] = line.data;
     }
-    volumeSeries?.setData(model.volume ?? []);
+
+    const nextVolume = model.volume ?? [];
+    if (volumeSeries !== null) {
+      if (canTailUpdateSeries(lastAppliedVolume, nextVolume)) {
+        volumeSeries.update(nextVolume[nextVolume.length - 1]!);
+      } else if (lastAppliedVolume !== nextVolume) {
+        volumeSeries.setData(nextVolume);
+      }
+      lastAppliedVolume = nextVolume;
+    }
+
     const indicatorPanes = resolvePhaseOneMarketChartIndicatorPanes(model);
     let nextSeriesIndex = 0;
     for (const pane of indicatorPanes) {
       for (const series of pane.series) {
-        indicatorSeries[nextSeriesIndex]?.setData(series.data as never);
+        const targetSeries = indicatorSeries[nextSeriesIndex];
+        if (targetSeries !== undefined) {
+          const prevData = lastAppliedIndicatorData[nextSeriesIndex] ?? null;
+          const nextData = series.data as readonly { time: number; value: number }[];
+          if (prevData !== nextData) {
+            if (canTailUpdateSeries(prevData, nextData)) {
+              targetSeries.update(nextData[nextData.length - 1]! as never);
+            } else {
+              targetSeries.setData(nextData as never);
+            }
+            lastAppliedIndicatorData[nextSeriesIndex] = nextData;
+          }
+        }
         nextSeriesIndex += 1;
       }
     }
 
-    if (model.bars.length > 0) {
-      const lastLogical = model.bars.length - 1;
-      const visibleBars = Math.max(42, Math.min(84, model.bars.length));
-      if (shouldAutoFitData()) {
+    if (nextBars.length > 0) {
+      const lastLogical = nextBars.length - 1;
+      const visibleBars = Math.max(42, Math.min(84, nextBars.length));
+      if (!didTailUpdateBars && shouldAutoFitData()) {
         setVisibleLogicalRange({
           from: Math.max(-0.5, lastLogical - visibleBars + 1 - 0.5),
           to: lastLogical + 6.5,

@@ -2,6 +2,7 @@ import {
   attachCanvasRuntime,
   detachCanvasRuntime,
 } from "./chart-canvas-runtime";
+import { invalidateMeasuredLayout } from "./chart-layout-geometry";
 
 type ResizeObserverLike = {
   observe(target: Element): void;
@@ -55,6 +56,7 @@ export function attachChartCanvas<Observer extends ResizeObserverLike>(
       }
       const observer = new ResizeObserver(() => {
         const attachedCanvas = nextCanvas as CanvasLike;
+        invalidateMeasuredLayout(attachedCanvas);
         if (deps.getManualLayout() === null) {
           deps.renderCanvas(attachedCanvas);
         }

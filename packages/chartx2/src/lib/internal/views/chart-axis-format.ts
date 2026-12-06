@@ -1,3 +1,19 @@
+const DEFAULT_PRICE_FORMATTER_2 = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
+const DEFAULT_PRICE_FORMATTER_3 = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 3,
+});
+
+const DEFAULT_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 export function formatPriceAxisLabel(
   value: number,
   formatter: ((value: number) => string) | null = null,
@@ -5,11 +21,7 @@ export function formatPriceAxisLabel(
   if (formatter !== null) {
     return formatter(value);
   }
-  const digits = Math.abs(value) >= 1000 ? 2 : 3;
-  return value.toLocaleString("en-US", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: digits,
-  });
+  return (Math.abs(value) >= 1000 ? DEFAULT_PRICE_FORMATTER_2 : DEFAULT_PRICE_FORMATTER_3).format(value);
 }
 
 export function formatVolumeAxisLabel(value: number): string {
@@ -39,9 +51,5 @@ export function formatTimeAxisLabel(
   }
   const timestampMs = absolute < 100_000_000_000 ? value * 1000 : value;
 
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(timestampMs));
+  return DEFAULT_TIME_FORMATTER.format(timestampMs);
 }

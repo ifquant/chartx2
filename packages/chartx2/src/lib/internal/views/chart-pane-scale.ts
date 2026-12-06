@@ -1,4 +1,10 @@
 import { PriceRangeImpl, PriceScale } from "../model";
+import { sliceRowsByIndexRange } from "./chart-render-state";
+
+type VisibleIndexRange = {
+  from: number;
+  to: number;
+};
 
 type RowWithIndex = {
   index: number;
@@ -30,6 +36,7 @@ export function applyPrimaryPaneScale(
     priceRangeOverride: PriceRangeImpl | null;
     paneHeight: number;
     priceScale: PriceScale;
+    visibleRange?: VisibleIndexRange | null;
   },
 ): {
   range: PriceRangeImpl | null;
@@ -41,6 +48,7 @@ export function applyPrimaryPaneScale(
         null,
         params.mainSource,
         params.primaryRowSets.get(params.mainSource.id) ?? [],
+        params.visibleRange ?? null,
       );
 
   if (params.mainSource !== null) {
@@ -51,7 +59,12 @@ export function applyPrimaryPaneScale(
       ) {
         continue;
       }
-      mergedRange = mergeSourceRange(mergedRange, state, params.primaryRowSets.get(state.id) ?? []);
+      mergedRange = mergeSourceRange(
+        mergedRange,
+        state,
+        params.primaryRowSets.get(state.id) ?? [],
+        params.visibleRange ?? null,
+      );
     }
   }
 
@@ -73,6 +86,7 @@ export function applySecondaryPaneScale(
     secondaryRows: ReadonlyMap<string, RowSet>;
     paneHeight: number;
     priceScale: PriceScale | undefined;
+    visibleRange?: VisibleIndexRange | null;
   },
 ): {
   hasPriceScale: boolean;
@@ -83,7 +97,7 @@ export function applySecondaryPaneScale(
 
   for (const state of params.paneSeries) {
     const rows = params.secondaryRows.get(state.id) ?? [];
-    range = mergeSourceRange(range, state, rows);
+    range = mergeSourceRange(range, state, rows, params.visibleRange ?? null);
   }
 
   if (params.priceScale !== undefined && range !== null) {
@@ -104,8 +118,9 @@ function mergeSourceRange(
   merged: PriceRangeImpl | null,
   source: RangeSource,
   rows: RowSet,
+  visibleRange: VisibleIndexRange | null,
 ): PriceRangeImpl | null {
-  const nextRange = resolveSourceRangeFromEdges(source, rows);
+  const nextRange = resolveSourceRangeFromEdges(source, rows, visibleRange);
   if (nextRange === null) {
     return merged;
   }
@@ -115,15 +130,22 @@ function mergeSourceRange(
 function resolveSourceRangeFromEdges(
   source: RangeSource,
   rows: RowSet,
+  visibleRange: VisibleIndexRange | null,
 ): PriceRangeImpl | null {
   if (rows.length === 0) {
     return null;
   }
-  const rowRange = resolveRowsRange(rows);
+  const targetRows = visibleRange === null
+    ? rows
+    : (() => {
+        const sliced = sliceRowsByIndexRange(rows, visibleRange.from, visibleRange.to, 0);
+        return sliced.length > 0 ? sliced : rows;
+      })();
+  const rowRange = resolveRowsRange(targetRows);
   if (rowRange !== null) {
     return rowRange;
   }
-  return source.store.priceRange(rows[0]!.index, rows[rows.length - 1]!.index);
+  return source.store.priceRange(targetRows[0]!.index, targetRows[targetRows.length - 1]!.index);
 }
 
 function resolveRowsRange(rows: RowSet): PriceRangeImpl | null {

@@ -55,12 +55,19 @@ export function createChartStudyContextOwner<StudySource extends StudyDisplaySou
 }) {
   const mergeEngine = deps.mergeEngine ?? DEFAULT_STUDY_MERGE_ENGINE;
 
-  const resolveDisplayData = (state: StudySource): readonly OhlcDataPoint<number>[] => {
-    const snapshot = deps.getContextSnapshot();
+  const resolveDisplayDataWithContext = (
+    state: StudySource,
+    snapshot: ContextSnapshot,
+    getContextBars: () => readonly OhlcDataPoint<number>[],
+  ): readonly OhlcDataPoint<number>[] => {
+    const needsContextBars =
+      state.studyKind === "indicator"
+      && state.indicator?.kind === "moving-average"
+      && state.inputContext.mode !== "requested-context";
     return resolveStudyDisplayData(state, {
       contextBarSequence: {
         kind: snapshot.barSequence.kind,
-        bars: buildContextBars(snapshot),
+        bars: needsContextBars ? getContextBars() : [],
       },
       mergeToChartContext: (inputData, mergePolicy) =>
         mergeEngine.mergeToChartContext({
@@ -71,9 +78,28 @@ export function createChartStudyContextOwner<StudySource extends StudyDisplaySou
     });
   };
 
+  const resolveDisplayData = (state: StudySource): readonly OhlcDataPoint<number>[] => {
+    const snapshot = deps.getContextSnapshot();
+    let cachedBars: readonly OhlcDataPoint<number>[] | null = null;
+    return resolveDisplayDataWithContext(state, snapshot, () => {
+      cachedBars ??= buildContextBars(snapshot);
+      return cachedBars;
+    });
+  };
+
   const syncStudyData = (): void => {
-    syncStudyContextData(deps.listStudySources(), {
-      resolveDisplayData,
+    const studies = deps.listStudySources();
+    if (studies.length === 0) {
+      return;
+    }
+    const snapshot = deps.getContextSnapshot();
+    let cachedBars: readonly OhlcDataPoint<number>[] | null = null;
+    syncStudyContextData(studies, {
+      resolveDisplayData: (state) =>
+        resolveDisplayDataWithContext(state, snapshot, () => {
+          cachedBars ??= buildContextBars(snapshot);
+          return cachedBars;
+        }),
     });
   };
 

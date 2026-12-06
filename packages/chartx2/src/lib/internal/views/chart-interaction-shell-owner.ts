@@ -14,6 +14,8 @@ type InteractionViewState = {
   paneResizeState(): PaneResizeState | null;
   setPaneResizeState(state: PaneResizeState | null): void;
   selectedDrawingId(): string | null;
+  hoveredDrawingId?: () => string | null;
+  hoveredDrawingHandle?: () => DrawingDragHandle | null;
   setHoveredDrawingId(id: string | null): void;
   setHoveredDrawingHandle(handle: DrawingDragHandle | null): void;
   clearDrawingSnapGuide(): void;
@@ -73,6 +75,8 @@ export function createChartInteractionShellOwner<Readout>(deps: {
   drawingOwner: DrawingCommandOwner;
   focusCanvas(): void;
   renderCanvas(canvas: HTMLCanvasElement): void;
+  renderOverlayCanvas?: (canvas: HTMLCanvasElement) => void;
+  renderCanvasImmediate?: (canvas: HTMLCanvasElement) => void;
   buildReadout(point: PanePoint | null, layout: LayoutGeometry): Readout;
   emitClick(readout: Readout, point: PanePoint | null): void;
   clearSubscriptions(): void;
@@ -96,6 +100,7 @@ export function createChartInteractionShellOwner<Readout>(deps: {
     drawingOwner: deps.drawingOwner,
     focusCanvas: deps.focusCanvas,
     renderCanvas: deps.renderCanvas,
+    renderOverlayCanvas: deps.renderOverlayCanvas,
     buildReadout: deps.buildReadout,
     emitClick: deps.emitClick,
   });
@@ -104,7 +109,7 @@ export function createChartInteractionShellOwner<Readout>(deps: {
     getManualLayout: deps.getManualLayout,
     getCanvas: deps.getCanvas,
     setCanvas: deps.setCanvas,
-    renderCanvas: deps.renderCanvas,
+    renderCanvas: deps.renderCanvasImmediate ?? deps.renderCanvas,
     getResizeObserver: () => deps.viewState.resizeObserver(),
     setResizeObserver: (observer) => {
       deps.viewState.setResizeObserver(observer);

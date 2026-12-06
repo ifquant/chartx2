@@ -26,6 +26,8 @@ type InteractionViewState = {
   paneResizeState(): PaneResizeState | null;
   setPaneResizeState(state: PaneResizeState | null): void;
   selectedDrawingId(): string | null;
+  hoveredDrawingId?: () => string | null;
+  hoveredDrawingHandle?: () => DrawingDragHandle | null;
   setHoveredDrawingId(id: string | null): void;
   setHoveredDrawingHandle(handle: DrawingDragHandle | null): void;
   clearDrawingSnapGuide(): void;
@@ -81,6 +83,7 @@ export function createChartInteractionOwner<Readout>(deps: {
   drawingOwner: DrawingCommandOwner;
   focusCanvas(): void;
   renderCanvas(canvas: HTMLCanvasElement): void;
+  renderOverlayCanvas?: (canvas: HTMLCanvasElement) => void;
   buildReadout(point: PanePoint | null, layout: LayoutGeometry): Readout;
   emitClick(readout: Readout, point: PanePoint | null): void;
 }) {
@@ -113,6 +116,12 @@ export function createChartInteractionOwner<Readout>(deps: {
     setPaneResizeState: (state) => {
       deps.viewState.setPaneResizeState(state);
     },
+    getHoveredDrawingId: deps.viewState.hoveredDrawingId
+      ? () => deps.viewState.hoveredDrawingId!()
+      : undefined,
+    getHoveredDrawingHandle: deps.viewState.hoveredDrawingHandle
+      ? () => deps.viewState.hoveredDrawingHandle!()
+      : undefined,
     setHoveredDrawingId: (id) => {
       deps.viewState.setHoveredDrawingId(id);
     },
@@ -134,6 +143,7 @@ export function createChartInteractionOwner<Readout>(deps: {
     },
     focusCanvas: deps.focusCanvas,
     renderCanvas: deps.renderCanvas,
+    renderOverlayCanvas: deps.renderOverlayCanvas,
     selectDrawing: (id) => {
       deps.drawingOwner.selectDrawing(id);
     },

@@ -153,6 +153,7 @@ export function handlePointerMoveRuntime(
     ): void;
     setCursor(cursor: string): void;
     render(): void;
+    renderOverlay?: () => void;
     hasDragState(): boolean;
     getDragState(): DragStateLike | null;
     getPointCount(): number;
@@ -174,6 +175,8 @@ export function handlePointerMoveRuntime(
       layout: LayoutLike,
       paneFrames: readonly PaneFrameLike[],
     ): DrawingDragStateLike | null;
+    getHoveredDrawingId?: () => string | null;
+    getHoveredDrawingHandle?: () => "start" | "end" | null;
     setHoveredDrawingId(id: string | null): void;
     setHoveredDrawingHandle(handle: "start" | "end" | null): void;
   },
@@ -219,6 +222,8 @@ export function handlePointerMoveRuntime(
   const point = deps.resolvePanePoint(event, layout);
   const divider = deps.resolvePaneDivider(deps.listPanes(), paneFrames, point?.y ?? null);
   deps.setCrosshair(point);
+  const prevHoveredDrawingId = deps.getHoveredDrawingId?.() ?? null;
+  const prevHoveredDrawingHandle = deps.getHoveredDrawingHandle?.() ?? null;
   const hoveredDrawing =
     divider === null && !deps.hasDragState() && point !== null
       ? deps.resolveHitDrawing(point, layout, paneFrames)
@@ -227,8 +232,10 @@ export function handlePointerMoveRuntime(
     divider === null && !deps.hasDragState() && point !== null
       ? deps.resolveSelectedTrendLineDragHandle(point, layout, paneFrames)
       : null;
-  deps.setHoveredDrawingId(hoveredDrawing?.id ?? null);
-  deps.setHoveredDrawingHandle(hoveredHandle?.handle ?? null);
+  const nextHoveredDrawingId = hoveredDrawing?.id ?? null;
+  const nextHoveredDrawingHandle = hoveredHandle?.handle ?? null;
+  deps.setHoveredDrawingId(nextHoveredDrawingId);
+  deps.setHoveredDrawingHandle(nextHoveredDrawingHandle);
   deps.setCursor(
     divider === null
       ? (!deps.hasDragState()
@@ -236,5 +243,14 @@ export function handlePointerMoveRuntime(
         : "grabbing")
       : "row-resize",
   );
-  deps.render();
+  if (
+    !deps.hasDragState()
+    && nextHoveredDrawingId === prevHoveredDrawingId
+    && nextHoveredDrawingHandle === prevHoveredDrawingHandle
+    && deps.renderOverlay !== undefined
+  ) {
+    deps.renderOverlay();
+  } else {
+    deps.render();
+  }
 }

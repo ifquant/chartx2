@@ -49,7 +49,7 @@ export function resolveStudyDisplayData(
     return deps.mergeToChartContext(state.inputData, state.inputContext.mergePolicy);
   }
 
-  return [...state.inputData];
+  return state.inputData;
 }
 
 export function syncStudyContextData<

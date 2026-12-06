@@ -115,11 +115,12 @@ export const MAIN_SERIES_RENDERERS: Record<PhaseOneMainSeriesRenderer, MainSerie
       kagiYangLineWidth?: number;
       kagiYinLineWidth?: number;
     };
+    const yangStates = inferKagiLineStates(request.rows);
     const items = request.rows.map((row, index): KagiRendererItem => ({
       x: request.timeToX(row.index),
       openY: request.priceToY(row.value[PlotRowValueIndex.Open]),
       closeY: request.priceToY(row.value[PlotRowValueIndex.Close]),
-      isYang: inferKagiLineState(request.rows, index),
+      isYang: yangStates[index] ?? false,
     }));
 
     request.runtime.kagiRenderer.draw(request.context, {
@@ -262,15 +263,22 @@ export const MAIN_SERIES_RENDERERS: Record<PhaseOneMainSeriesRenderer, MainSerie
   columns: (request) => {
     const options = request.options as { upColor: string; downColor: string };
     const histogramRangeMin = request.rangeMin ?? 0;
-    const items = request.rows.map((row): HistogramItem => ({
-      x: request.timeToX(row.index),
-      valueY: request.priceToY(row.value[PlotRowValueIndex.Close]),
-      baseY: request.priceToY(histogramRangeMin),
-      isUp:
-        request.visuals.get(row.time)?.isUp ??
-        row.value[PlotRowValueIndex.Close] >= row.value[PlotRowValueIndex.Open],
-      color: request.visuals.get(row.time)?.color,
-    }));
+    const baseY = request.priceToY(histogramRangeMin);
+    const rows = request.rows;
+    const items = new Array<HistogramItem>(rows.length);
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]!;
+      const visual = request.visuals.get(row.time);
+      items[i] = {
+        x: request.timeToX(row.index),
+        valueY: request.priceToY(row.value[PlotRowValueIndex.Close]),
+        baseY,
+        isUp:
+          visual?.isUp ??
+          row.value[PlotRowValueIndex.Close] >= row.value[PlotRowValueIndex.Open],
+        color: visual?.color,
+      };
+    }
 
     request.runtime.histogramRenderer.draw(request.context, {
       items,
@@ -313,36 +321,41 @@ export function drawMainSeriesRenderer(request: MainSeriesRendererRequest): void
   MAIN_SERIES_RENDERERS[request.renderer](request);
 }
 
-function inferKagiLineState(rows: readonly PlotRow<number>[], index: number): boolean {
-  const current = rows[index];
-  if (current === undefined) {
-    return false;
-  }
-
+function inferKagiLineStates(rows: readonly PlotRow<number>[]): boolean[] {
+  const count = rows.length;
+  const states = new Array<boolean>(count);
   let highestUpClose = Number.NEGATIVE_INFINITY;
   let lowestDownClose = Number.POSITIVE_INFINITY;
-  let isYang = current.value[PlotRowValueIndex.Close] >= current.value[PlotRowValueIndex.Open];
+  let isYang = false;
 
-  for (let cursor = 0; cursor <= index; cursor += 1) {
+  for (let cursor = 0; cursor < count; cursor += 1) {
     const row = rows[cursor]!;
     const close = row.value[PlotRowValueIndex.Close];
     const rowIsUp = close >= row.value[PlotRowValueIndex.Open];
+    if (cursor === 0) {
+      isYang = rowIsUp;
+    }
 
     if (rowIsUp) {
       if (close >= lowestDownClose) {
         isYang = true;
       }
-      highestUpClose = Math.max(highestUpClose, close);
-      continue;
+      if (close > highestUpClose) {
+        highestUpClose = close;
+      }
+    } else {
+      if (close <= highestUpClose) {
+        isYang = false;
+      }
+      if (close < lowestDownClose) {
+        lowestDownClose = close;
+      }
     }
 
-    if (close <= highestUpClose) {
-      isYang = false;
-    }
-    lowestDownClose = Math.min(lowestDownClose, close);
+    states[cursor] = isYang;
   }
 
-  return isYang;
+  return states;
 }
 
 function buildBarItems(request: MainSeriesRendererRequest): BarItem[] {
@@ -391,27 +404,38 @@ function buildVolumeWidthScale(
   inputData: readonly OhlcDataPoint<number>[],
   barWidth: number,
 ): Map<number, number> {
-  const volumes = inputData
-    .map((item) => item.volume ?? null)
-    .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
+  let minVolume = Number.POSITIVE_INFINITY;
+  let maxVolume = Number.NEGATIVE_INFINITY;
+  const inputByTime = new Map<number, number>();
 
-  if (volumes.length === 0) {
+  for (let i = 0; i < inputData.length; i += 1) {
+    const item = inputData[i]!;
+    const volume = item.volume;
+    if (volume !== undefined && Number.isFinite(volume) && volume > 0) {
+      inputByTime.set(item.time, volume);
+      if (volume < minVolume) minVolume = volume;
+      if (volume > maxVolume) maxVolume = volume;
+    }
+  }
+
+  if (inputByTime.size === 0) {
     return new Map();
   }
 
-  const minVolume = Math.min(...volumes);
-  const maxVolume = Math.max(...volumes);
   const minWidth = Math.max(3, Math.floor(barWidth * 0.55));
   const maxWidth = Math.max(minWidth + 1, Math.floor(barWidth * 1.55));
-  const inputByTime = new Map(inputData.map((item) => [item.time, item] as const));
+  const span = maxVolume - minVolume;
+  const scale = new Map<number, number>();
 
-  return new Map(rows.map((row) => {
-    const volume = inputByTime.get(row.time)?.volume ?? null;
-    if (volume === null || !Number.isFinite(volume) || volume <= 0 || maxVolume === minVolume) {
-      return [row.time, barWidth] as const;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]!;
+    const volume = inputByTime.get(row.time);
+    if (volume === undefined || span === 0) {
+      scale.set(row.time, barWidth);
+      continue;
     }
-
-    const ratio = (volume - minVolume) / (maxVolume - minVolume);
-    return [row.time, minWidth + (maxWidth - minWidth) * ratio] as const;
-  }));
+    const ratio = (volume - minVolume) / span;
+    scale.set(row.time, minWidth + (maxWidth - minWidth) * ratio);
+  }
+  return scale;
 }

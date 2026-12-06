@@ -2,7 +2,7 @@ import { type PaneFrame, type PlotRow } from "../model";
 import { PriceScale, TimeScale } from "../model";
 import { buildCrosshairReadout } from "./chart-crosshair-readout";
 import { resolveActivePane, resolveLocalPanePoint } from "./chart-layout-geometry";
-import { projectRowsToTimeAxis } from "./chart-render-state";
+import { projectRowsToTimeAxis, resolveCachedStudyRows } from "./chart-render-state";
 import type {
   PhaseOneCandlestickData,
   PhaseOneReadoutSeriesDetail,
@@ -78,7 +78,7 @@ export function buildRawReadout<
   for (const study of params.primaryStudies) {
     primaryRowSets.set(
       study.id,
-      projectRowsToTimeAxis(study.store.setData(study.data), params.timeAxisRows),
+      projectRowsToTimeAxis(resolveCachedStudyRows(study), params.timeAxisRows),
     );
   }
 
@@ -172,7 +172,7 @@ function buildPaneRowSets<PaneSource extends PaneSeriesState>(
 ): ReadonlyMap<string, RowSet> {
   const rowSets = new Map<string, RowSet>();
   for (const state of paneSeries) {
-    rowSets.set(state.id, projectRowsToTimeAxis(state.store.setData(state.data), timeAxisRows));
+    rowSets.set(state.id, projectRowsToTimeAxis(resolveCachedStudyRows(state), timeAxisRows));
   }
   return rowSets;
 }

@@ -5,6 +5,7 @@ import {
   formatVolumeAxisLabel,
 } from "./chart-axis-format";
 import { resolveDrawingTimeCoordinate } from "./chart-drawing-geometry";
+import { sliceRowsByIndexRange } from "./chart-render-state";
 import { DEFAULT_CHARTX_VISUAL_THEME } from "../../visual-theme";
 
 type Layout = {
@@ -258,6 +259,75 @@ export function drawAxisTag(
   );
 }
 
+export function drawPriceAxisActiveTag(
+  context: CanvasRenderingContext2D,
+  layout: Layout,
+  paneTop: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  crosshair: PanePoint | null,
+  options: LayoutOptions,
+  axisType: "primary" | "volume",
+  formatter: ((value: number) => string) | null,
+): void {
+  if (crosshair === null) {
+    return;
+  }
+  const price = priceScale.coordinateToPrice(crosshair.y);
+  if (price === null) {
+    return;
+  }
+  const paneLabelTop = layout.top + paneTop;
+  const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
+  const text =
+    axisType === "volume"
+      ? formatVolumeAxisLabel(price)
+      : formatPriceAxisLabel(price, formatter);
+
+  context.save();
+  context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
+  context.textBaseline = "middle";
+  drawAxisTag(context, {
+    text,
+    x: resolvePriceAxisTagX(context, layout, options, text),
+    y: resolvePriceAxisTagY(layout.top + paneTop + crosshair.y, paneLabelTop, paneLabelBottom),
+    maxWidth: resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition),
+    active: true,
+  }, options);
+  context.restore();
+}
+
+export function drawTimeAxisActiveTag(
+  context: CanvasRenderingContext2D,
+  layout: Layout,
+  rows: readonly { time: number; index: number }[],
+  timeScale: TimeScale,
+  crosshair: PanePoint | null,
+  options: LayoutOptions,
+  formatter: ((time: number) => string) | null,
+): void {
+  if (crosshair === null || rows.length === 0) {
+    return;
+  }
+  const logical = Math.round(timeScale.coordinateToLogical(crosshair.x));
+  const row = findNearestRowByLogical(rows, logical);
+  if (row === null) {
+    return;
+  }
+  const paneHeight = layout.height - layout.top - layout.bottom;
+  const text = formatTimeAxisLabel(row.time, formatter);
+  context.save();
+  context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
+  context.textBaseline = "top";
+  drawAxisTag(context, {
+    text,
+    x: clampCenterTag(layout.left + crosshair.x, context.measureText(text).width, layout.left, layout.width - layout.right),
+    y: layout.top + paneHeight + 8,
+    active: true,
+  }, options);
+  context.restore();
+}
+
 function resolvePriceAxisTagY(centerY: number, minTop: number, maxTop: number): number {
   return clamp(centerY - AXIS_TAG_HEIGHT / 2, minTop, Math.max(minTop, maxTop));
 }
@@ -268,7 +338,7 @@ function collectVisibleTimeAnchors(
   end: number,
   tickCount: number,
 ): readonly { time: number; index: number }[] {
-  const visible = rows.filter((row) => row.index >= start && row.index <= end);
+  const visible = sliceRowsByIndexRange(rows, start, end, 0);
   if (visible.length === 0) {
     return [];
   }

@@ -36,10 +36,23 @@ export function prepareCanvasRenderSurface(
     backgroundColor: string;
   },
 ): void {
-  params.canvas.width = Math.round(params.layout.width * params.dpr);
-  params.canvas.height = Math.round(params.layout.height * params.dpr);
-  params.canvas.style.width = `${params.layout.width}px`;
-  params.canvas.style.height = `${params.layout.height}px`;
+  const targetWidth = Math.round(params.layout.width * params.dpr);
+  const targetHeight = Math.round(params.layout.height * params.dpr);
+  const targetStyleWidth = `${params.layout.width}px`;
+  const targetStyleHeight = `${params.layout.height}px`;
+
+  if (params.canvas.width !== targetWidth) {
+    params.canvas.width = targetWidth;
+  }
+  if (params.canvas.height !== targetHeight) {
+    params.canvas.height = targetHeight;
+  }
+  if (params.canvas.style.width !== targetStyleWidth) {
+    params.canvas.style.width = targetStyleWidth;
+  }
+  if (params.canvas.style.height !== targetStyleHeight) {
+    params.canvas.style.height = targetStyleHeight;
+  }
 
   params.context.setTransform(1, 0, 0, 1, 0, 0);
   params.context.scale(params.dpr, params.dpr);

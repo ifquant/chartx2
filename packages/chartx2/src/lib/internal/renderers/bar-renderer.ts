@@ -19,32 +19,47 @@ export type BarRendererData = {
 
 export class BarRenderer {
   public draw(context: CanvasRenderingContext2D, data: BarRendererData): void {
+    const items = data.items;
+    const count = items.length;
+    if (count === 0) {
+      return;
+    }
+
     const tickWidth = Math.max(3, Math.floor(data.barWidth / 2));
     const mode = data.mode ?? "bars";
 
-    for (const item of data.items) {
-      const color = item.isUp ? data.upColor : data.downColor;
-      const x = Math.round(item.x) + 0.5;
-      const openX = x - tickWidth;
-      const closeX = x + tickWidth;
+    context.save();
+    context.lineWidth = 1;
 
-      context.save();
-      context.strokeStyle = color;
-      context.lineWidth = 1;
-
+    for (const isUpBucket of [true, false]) {
+      context.strokeStyle = isUpBucket ? data.upColor : data.downColor;
       context.beginPath();
-      context.moveTo(x, Math.round(item.highY) + 0.5);
-      context.lineTo(x, Math.round(item.lowY) + 0.5);
-      if (mode === "bars") {
-        context.moveTo(openX, Math.round(item.openY) + 0.5);
-        context.lineTo(x, Math.round(item.openY) + 0.5);
+      let drawn = false;
+      for (let i = 0; i < count; i += 1) {
+        const item = items[i]!;
+        if (item.isUp !== isUpBucket) continue;
+        drawn = true;
+        const x = Math.round(item.x) + 0.5;
+        const openX = x - tickWidth;
+        const closeX = x + tickWidth;
+        context.moveTo(x, Math.round(item.highY) + 0.5);
+        context.lineTo(x, Math.round(item.lowY) + 0.5);
+        if (mode === "bars") {
+          const openY = Math.round(item.openY) + 0.5;
+          context.moveTo(openX, openY);
+          context.lineTo(x, openY);
+        }
+        if (mode !== "high-low") {
+          const closeY = Math.round(item.closeY) + 0.5;
+          context.moveTo(x, closeY);
+          context.lineTo(closeX, closeY);
+        }
       }
-      if (mode !== "high-low") {
-        context.moveTo(x, Math.round(item.closeY) + 0.5);
-        context.lineTo(closeX, Math.round(item.closeY) + 0.5);
+      if (drawn) {
+        context.stroke();
       }
-      context.stroke();
-      context.restore();
     }
+
+    context.restore();
   }
 }

@@ -15,7 +15,14 @@ import {
   formatSeriesReadoutValue as formatSeriesReadoutValueForStateUseCase,
 } from "./chart-readout-format";
 import { formatPriceAxisLabel, formatTimeAxisLabel, formatVolumeAxisLabel } from "./chart-axis-format";
-import { buildMagnetAxisTag, buildMagnetTimeAxisTag, drawPriceAxis, drawTimeAxis } from "./chart-axis-tags";
+import {
+  buildMagnetAxisTag,
+  buildMagnetTimeAxisTag,
+  drawPriceAxis,
+  drawPriceAxisActiveTag,
+  drawTimeAxis,
+  drawTimeAxisActiveTag,
+} from "./chart-axis-tags";
 import {
   renderPrimaryPaneContent as renderPrimaryPaneContentUseCase,
   renderSecondaryPaneContent as renderSecondaryPaneContentUseCase,
@@ -37,8 +44,13 @@ import {
 import { drawPriceLines, drawSeriesMarkers, drawTradeLocationOverlay } from "./chart-pane-decoration-render";
 import { drawDrawingSnapGuide, drawPaneDrawings } from "./chart-pane-drawing-render";
 import { resolveDrawingTimeCoordinate } from "./chart-drawing-geometry";
-import { buildChartRenderState as buildChartRenderStateUseCase } from "./chart-render-state";
+import {
+  buildChartRenderState as buildChartRenderStateUseCase,
+  sliceRowsByIndexRange,
+} from "./chart-render-state";
 import { renderPaneChrome as renderPaneChromeUseCase } from "./chart-pane-chrome";
+import { buildPaneLegendEntries } from "./chart-pane-legend";
+import { resolveLocalPanePoint } from "./chart-layout-geometry";
 import { createChartPaneLayoutOwner } from "./chart-pane-layout-owner";
 import {
   buildReadoutSeriesForPane as buildReadoutSeriesForPaneUseCase,
@@ -272,12 +284,201 @@ export function createChartRenderCoordinator(deps: {
   buildRawReadout(point: PanePoint, layout: Layout): PhaseOneReadoutBody;
   buildReadout(point: PanePoint, layout: Layout): PhaseOneReadoutDetail;
   formatSeriesReadoutValueForState(state: SeriesSourceLike, value: number | null): string;
-  render(canvas: HTMLCanvasElement): void;
+  render(canvas: HTMLCanvasElement, layer?: "full" | "overlay"): void;
 } {
   const paneLayoutOwner = createChartPaneLayoutOwner({
     listPanes: () => deps.getPaneSpecs(),
     paneGap: deps.getChartOptions().paneGap,
   });
+
+  type BaseRenderSnapshot = {
+    canvas: HTMLCanvasElement;
+    layoutWidth: number;
+    layoutHeight: number;
+    dpr: number;
+    layout: Layout;
+    paneWidth: number;
+    plotHeight: number;
+    pointCount: number;
+    primaryRows: RowSet;
+    primaryTimeAxisRows: RowSet;
+    primarySources: readonly SeriesSourceLike[];
+    primaryRowSets: ReadonlyMap<string, RowSet>;
+    secondaryRows: ReadonlyMap<string, RowSet>;
+    paneFrames: readonly PaneFrame[];
+    timeAxisRows: RowSet;
+  };
+
+  let offscreenCanvas: HTMLCanvasElement | null = null;
+  let baseSnapshot: BaseRenderSnapshot | null = null;
+
+  const canUseOffscreenBase = (canvas: HTMLCanvasElement): boolean =>
+    typeof document !== "undefined"
+    && typeof HTMLCanvasElement !== "undefined"
+    && canvas instanceof HTMLCanvasElement
+    && typeof document.createElement === "function";
+
+  const ensureOffscreenBase = (
+    widthPx: number,
+    heightPx: number,
+  ): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | null => {
+    if (offscreenCanvas === null) {
+      offscreenCanvas = document.createElement("canvas");
+    }
+    if (offscreenCanvas.width !== widthPx) {
+      offscreenCanvas.width = widthPx;
+    }
+    if (offscreenCanvas.height !== heightPx) {
+      offscreenCanvas.height = heightPx;
+    }
+    const offCtx = offscreenCanvas.getContext("2d");
+    if (offCtx === null) {
+      return null;
+    }
+    return { canvas: offscreenCanvas, context: offCtx };
+  };
+
+  const syncVisibleCanvasBacking = (
+    canvas: HTMLCanvasElement,
+    layout: Layout,
+    dpr: number,
+  ): void => {
+    const targetWidth = Math.round(layout.width * dpr);
+    const targetHeight = Math.round(layout.height * dpr);
+    const targetStyleWidth = `${layout.width}px`;
+    const targetStyleHeight = `${layout.height}px`;
+    if (canvas.width !== targetWidth) {
+      canvas.width = targetWidth;
+    }
+    if (canvas.height !== targetHeight) {
+      canvas.height = targetHeight;
+    }
+    if (canvas.style.width !== targetStyleWidth) {
+      canvas.style.width = targetStyleWidth;
+    }
+    if (canvas.style.height !== targetStyleHeight) {
+      canvas.style.height = targetStyleHeight;
+    }
+  };
+
+  const renderOverlayPass = (
+    canvas: HTMLCanvasElement,
+    context: CanvasRenderingContext2D,
+    dpr: number,
+    snapshot: BaseRenderSnapshot,
+    crosshair: PanePoint,
+  ): void => {
+    if (offscreenCanvas === null) {
+      return;
+    }
+    const chartOptions = deps.getChartOptions();
+    const visualTheme = deps.getVisualTheme();
+    const numericFont = `${visualTheme.typography.fontSize} ${visualTheme.typography.numericFont}`;
+    const axisOptions = { ...chartOptions, numericFont };
+    const primaryPriceScale = deps.getPrimaryPriceScale();
+    const timeScale = deps.getTimeScale();
+    const activePane = paneLayoutOwner.resolveActivePane(crosshair, snapshot.plotHeight, snapshot.paneFrames);
+
+    syncVisibleCanvasBacking(canvas, snapshot.layout, dpr);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(offscreenCanvas, 0, 0);
+    context.scale(dpr, dpr);
+
+    for (const pane of snapshot.paneFrames) {
+      context.save();
+      context.translate(snapshot.layout.left, snapshot.layout.top + pane.top);
+      const legendEntries = buildPaneLegendEntries({
+        pane,
+        activePane,
+        crosshair,
+        primarySources: snapshot.primarySources,
+        primaryRowSets: snapshot.primaryRowSets,
+        secondaryRows: snapshot.secondaryRows,
+        getSecondarySeriesForPane: (paneId) => deps.getSecondarySeriesForPane(paneId),
+        buildReadoutSeriesForPrimary: (nextPrimarySources, rowSets, nextCrosshair) =>
+          owner.buildReadoutSeriesForPrimary(
+            nextPrimarySources as readonly SeriesSourceLike[],
+            rowSets as ReadonlyMap<string, RowSet>,
+            nextCrosshair,
+          ),
+        buildReadoutSeriesForPane: (paneSeries, rowSets, nextCrosshair) =>
+          owner.buildReadoutSeriesForPane(
+            paneSeries as readonly SeriesSourceLike[],
+            rowSets as ReadonlyMap<string, RowSet>,
+            nextCrosshair,
+          ),
+      });
+      deps.drawPaneLegend(context, legendEntries, {
+        background: visualTheme.colors.paneLegendBackground,
+        border: visualTheme.colors.paneLegendBorder,
+        text: visualTheme.colors.paneLegendText,
+        font: numericFont,
+      });
+      const localCrosshair = resolveLocalPanePoint(
+        activePane?.id === pane.id ? activePane : null,
+        crosshair,
+      );
+      if (localCrosshair !== null) {
+        deps.drawCrosshair(context, snapshot.paneWidth, pane.height, localCrosshair, deps.getCrosshairOptions());
+      }
+      context.restore();
+    }
+
+    if (crosshair !== null && activePane !== null) {
+      const localCrosshair = resolveLocalPanePoint(activePane, crosshair);
+      if (localCrosshair !== null) {
+        if (activePane.kind === "primary" && snapshot.primaryRows.length > 0) {
+          drawPriceAxisActiveTag(
+            context,
+            snapshot.layout,
+            activePane.top,
+            activePane.height,
+            primaryPriceScale,
+            localCrosshair,
+            axisOptions,
+            "primary",
+            deps.getPriceAxisFormatter(),
+          );
+        } else if (activePane.kind === "secondary") {
+          const paneSeries = deps.getSecondarySeriesForPane(activePane.id);
+          const firstState = paneSeries[0];
+          const hasRows = paneSeries.some(
+            (entry) => (snapshot.secondaryRows.get(entry.id)?.length ?? 0) > 0,
+          );
+          if (firstState !== undefined && hasRows) {
+            drawPriceAxisActiveTag(
+              context,
+              snapshot.layout,
+              activePane.top,
+              activePane.height,
+              firstState.priceScale,
+              localCrosshair,
+              axisOptions,
+              firstState.kind === "volume" ? "volume" : "primary",
+              deps.getPriceAxisFormatter(),
+            );
+          }
+        }
+      }
+      if (snapshot.timeAxisRows.length > 0) {
+        drawTimeAxisActiveTag(
+          context,
+          snapshot.layout,
+          snapshot.timeAxisRows as never,
+          timeScale,
+          crosshair,
+          axisOptions,
+          deps.getTimeAxisFormatter(),
+        );
+      }
+    }
+
+    const readout = owner.buildReadout(crosshair, snapshot.layout);
+    deps.emitReadout(canvas, readout);
+    deps.emitCrosshairMove(readout);
+  };
+
+  let activeVisibleRange: { from: number; to: number } | null = null;
   const owner = {
     renderSeriesSource(
       context: CanvasRenderingContext2D,
@@ -293,10 +494,16 @@ export function createChartRenderCoordinator(deps: {
       }
 
       const renderer = (state.role === "main-series" ? state.renderer : rendererForSeriesKind(state.kind)) as never;
+      const culledRows = renderer !== "kagi" && activeVisibleRange !== null
+        ? sliceRowsByIndexRange(rows, activeVisibleRange.from, activeVisibleRange.to, 2)
+        : rows;
+      if (culledRows.length === 0) {
+        return;
+      }
       drawMainSeriesRenderer({
         context,
         renderer,
-        rows: rows as never,
+        rows: culledRows as never,
         paneHeight,
         barWidth,
         priceScale,
@@ -391,13 +598,31 @@ export function createChartRenderCoordinator(deps: {
       });
     },
 
-    render(canvas: HTMLCanvasElement): void {
+    render(canvas: HTMLCanvasElement, layer: "full" | "overlay" = "full"): void {
       const markerGeometry: PhaseOneSeriesMarkerGeometry[] = [];
       const dpr = deps.dpr();
       const layout = deps.getLayout(canvas);
       const context = canvas.getContext("2d");
       if (context === null) {
         throw new Error("Canvas 2D context is unavailable");
+      }
+
+      const crosshair = deps.getCrosshair();
+
+      if (
+        layer === "overlay"
+        && offscreenCanvas !== null
+        && baseSnapshot !== null
+        && baseSnapshot.canvas === canvas
+        && baseSnapshot.layoutWidth === layout.width
+        && baseSnapshot.layoutHeight === layout.height
+        && baseSnapshot.dpr === dpr
+      ) {
+        if (baseSnapshot.pointCount === 0) {
+          return;
+        }
+        renderOverlayPass(canvas, context, dpr, baseSnapshot, crosshair);
+        return;
       }
 
       const chartOptions = deps.getChartOptions();
@@ -410,7 +635,6 @@ export function createChartRenderCoordinator(deps: {
         text: visualTheme.colors.magnetTagText,
       };
       const drawingOptions = deps.getDrawingOptions();
-      const crosshair = deps.getCrosshair();
       const drawingSnapGuide = deps.getDrawingSnapGuide();
       const selectedDrawingId = deps.getSelectedDrawingId();
       const hoveredDrawingId = deps.getHoveredDrawingId();
@@ -419,13 +643,26 @@ export function createChartRenderCoordinator(deps: {
       const timeScale = deps.getTimeScale();
       const contextSnapshot = deps.getContextSnapshot();
 
-      prepareCanvasRenderSurfaceUseCase({
-        canvas,
-        context,
-        layout,
-        dpr,
-        backgroundColor: chartOptions.backgroundColor,
-      });
+      const offscreen = canUseOffscreenBase(canvas)
+        ? ensureOffscreenBase(Math.round(layout.width * dpr), Math.round(layout.height * dpr))
+        : null;
+      const baseContext = offscreen?.context ?? context;
+
+      if (offscreen !== null) {
+        baseContext.setTransform(1, 0, 0, 1, 0, 0);
+        baseContext.scale(dpr, dpr);
+        baseContext.clearRect(0, 0, layout.width, layout.height);
+        baseContext.fillStyle = chartOptions.backgroundColor;
+        baseContext.fillRect(0, 0, layout.width, layout.height);
+      } else {
+        prepareCanvasRenderSurfaceUseCase({
+          canvas,
+          context,
+          layout,
+          dpr,
+          backgroundColor: chartOptions.backgroundColor,
+        });
+      }
 
       const paneWidth = layout.width - layout.left - layout.right;
       const plotHeight = layout.height - layout.top - layout.bottom;
@@ -457,6 +694,16 @@ export function createChartRenderCoordinator(deps: {
       } = renderState;
 
       if (pointCount === 0) {
+        baseSnapshot = null;
+        if (offscreen !== null) {
+          prepareCanvasRenderSurfaceUseCase({
+            canvas,
+            context,
+            layout,
+            dpr,
+            backgroundColor: chartOptions.backgroundColor,
+          });
+        }
         renderEmptyPlotFrameUseCase({
           context,
           layout,
@@ -476,185 +723,85 @@ export function createChartRenderCoordinator(deps: {
         rightOffset: deps.getRightOffset(),
       });
 
-      for (const pane of paneFrames) {
-        context.save();
-        context.translate(layout.left, layout.top + pane.top);
-        context.fillStyle = chartOptions.paneBackgroundColor;
-        context.fillRect(0, 0, paneWidth, pane.height);
-        deps.drawGrid(context, {
-          width: paneWidth,
-          height: pane.height,
-          columns: 8,
-          rows: 5,
-          lineColor: chartOptions.gridColor,
-        });
+      const visibleStrict = typeof timeScale.visibleStrictRange === "function"
+        ? timeScale.visibleStrictRange()
+        : null;
+      activeVisibleRange = visibleStrict === null
+        ? null
+        : { from: visibleStrict.left(), to: visibleStrict.right() };
 
-        context.save();
-        context.beginPath();
-        context.rect(0, 0, paneWidth, pane.height);
-        context.clip();
-
-        if (pane.kind === "primary") {
-          const primaryPaneDecorations = buildPrimaryPaneDecorationsUseCase({
-            sources: primarySources as never,
-            drawings: deps.getDrawingsByPane("primary") as never,
-            drawingSnapGuide: drawingSnapGuide as never,
-            tradeLocationState: deps.getActiveTradeLocationState() as never,
-          });
-          const { rangeMin: primaryRangeMin } = applyPrimaryPaneScaleUseCase({
-            mainSource: mainSource as never,
-            primaryStudies: primaryStudies as never,
-            primaryRowSets,
-            primaryScaleSeriesOnly: deps.getPrimaryScaleSeriesOnly(),
-            priceRangeOverride: deps.getPrimaryPriceRangeOverride() as never,
-            paneHeight: pane.height,
-            priceScale: primaryPriceScale,
+      try {
+        for (const pane of paneFrames) {
+          baseContext.save();
+          baseContext.translate(layout.left, layout.top + pane.top);
+          baseContext.fillStyle = chartOptions.paneBackgroundColor;
+          baseContext.fillRect(0, 0, paneWidth, pane.height);
+          deps.drawGrid(baseContext, {
+            width: paneWidth,
+            height: pane.height,
+            columns: 8,
+            rows: 5,
+            lineColor: chartOptions.gridColor,
           });
 
-          renderPrimaryPaneContentUseCase({
-            hasPrimaryData: primaryRows.length > 0,
-            mainSourceExists: mainSource !== null,
-            primarySources,
-            primaryRowsFor: (source) => primaryRowSets.get(source.id) ?? [],
-            renderSeries: (source, rows) => {
-              owner.renderSeriesSource(
-                context,
-                source as SeriesSourceLike,
-                rows as RowSet,
-                pane.height,
-                barWidth,
-                primaryPriceScale,
-                primaryRangeMin,
-              );
-            },
-            drawPriceLines: () => {
-              drawPriceLines(
-                context,
-                paneWidth,
-                pane.height,
-                primaryPriceScale,
-                primaryPaneDecorations.priceLines,
-                chartOptions as never,
-                deps.getPriceAxisFormatter(),
-              );
-            },
-            drawDrawings: (drawings) => {
-              drawPaneDrawings(
-                context,
-                drawings as never,
-                {
-                  resolveDrawingTimeCoordinate: (time) =>
-                    resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale),
-                  priceScale: primaryPriceScale,
-                  selectedDrawingId,
-                  hoveredDrawingId,
-                  hoveredDrawingHandle,
-                  selectionColor: deps.getVisualTheme().colors.selection,
-                  handleBackgroundColor: deps.getVisualTheme().colors.paneSurface,
-                },
-              );
-            },
-            primaryDrawings: primaryPaneDecorations.drawings,
-            drawTradeLocationOverlay: () => {
-              drawTradeLocationOverlay(
-                context,
-                primaryPaneDecorations.tradeLocationState,
-                pane.height,
-                timeScale,
-                primaryPriceScale,
-                {
-                  backgroundColor: deps.backgroundColor(),
-                },
-              );
-            },
-            drawDrawingSnapGuide: () => {
-              drawDrawingSnapGuide(
-                context,
-                paneWidth,
-                pane.height,
-                primaryPaneDecorations.snapGuide,
-                {
-                  priceScale: primaryPriceScale,
-                  resolveDrawingTimeCoordinate: (time) =>
-                    resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale),
-                },
-              );
-            },
-            drawMarkers: (source, rows) => {
-              const rendered = drawSeriesMarkers(
-                context,
-                rows as never,
-                (source as SeriesSourceLike).markers as never,
-                timeScale,
-                primaryPriceScale,
-                paneWidth,
-                pane.height,
-                (source as SeriesSourceLike).kind as never,
-              );
-              markerGeometry.push(...rendered.map((marker) => ({
-                ...marker,
-                paneId: pane.id,
-                x: layout.left + marker.x,
-                y: layout.top + pane.top + marker.y,
-              })));
-            },
-          });
-        }
+          baseContext.save();
+          baseContext.beginPath();
+          baseContext.rect(0, 0, paneWidth, pane.height);
+          baseContext.clip();
 
-        if (pane.kind === "secondary") {
-          const paneSeries = deps.getSecondarySeriesForPane(pane.id);
-          const secondaryPaneDecorations = buildSecondaryPaneDecorationsUseCase({
-            paneId: pane.id,
-            sources: paneSeries as never,
-            drawings: deps.getDrawingsByPane(pane.id) as never,
-            drawingSnapGuide: drawingSnapGuide as never,
-          });
-          const panePriceScale = deps.getSecondaryScale(pane.id);
-          const { hasPriceScale, rangeMin } = applySecondaryPaneScaleUseCase({
-            paneSeries: paneSeries as never,
-            secondaryRows,
-            paneHeight: pane.height,
-            priceScale: panePriceScale,
-          });
-          renderSecondaryPaneContentUseCase({
-            paneSeries,
-            hasPriceScale,
-            rowsFor: (source) => secondaryRows.get(source.id),
-            hasRows: (rows) => (rows?.length ?? 0) > 0,
-            applyPriceScaleRange: () => {},
-            renderSeries: (source, rows) => {
-              owner.renderSeriesSource(
-                context,
-                source as SeriesSourceLike,
-                rows as RowSet,
-                pane.height,
-                barWidth,
-                (source as SeriesSourceLike).priceScale,
-                rangeMin,
-              );
-            },
-            drawPriceLines: () => {
-              if (panePriceScale !== undefined) {
+          if (pane.kind === "primary") {
+            const primaryPaneDecorations = buildPrimaryPaneDecorationsUseCase({
+              sources: primarySources as never,
+              drawings: deps.getDrawingsByPane("primary") as never,
+              drawingSnapGuide: drawingSnapGuide as never,
+              tradeLocationState: deps.getActiveTradeLocationState() as never,
+            });
+            const { rangeMin: primaryRangeMin } = applyPrimaryPaneScaleUseCase({
+              mainSource: mainSource as never,
+              primaryStudies: primaryStudies as never,
+              primaryRowSets,
+              primaryScaleSeriesOnly: deps.getPrimaryScaleSeriesOnly(),
+              priceRangeOverride: deps.getPrimaryPriceRangeOverride() as never,
+              paneHeight: pane.height,
+              priceScale: primaryPriceScale,
+              visibleRange: activeVisibleRange,
+            });
+
+            renderPrimaryPaneContentUseCase({
+              hasPrimaryData: primaryRows.length > 0,
+              mainSourceExists: mainSource !== null,
+              primarySources,
+              primaryRowsFor: (source) => primaryRowSets.get(source.id) ?? [],
+              renderSeries: (source, rows) => {
+                owner.renderSeriesSource(
+                  baseContext,
+                  source as SeriesSourceLike,
+                  rows as RowSet,
+                  pane.height,
+                  barWidth,
+                  primaryPriceScale,
+                  primaryRangeMin,
+                );
+              },
+              drawPriceLines: () => {
                 drawPriceLines(
-                  context,
+                  baseContext,
                   paneWidth,
                   pane.height,
-                  panePriceScale,
-                  secondaryPaneDecorations.priceLines,
+                  primaryPriceScale,
+                  primaryPaneDecorations.priceLines,
                   chartOptions as never,
                   deps.getPriceAxisFormatter(),
                 );
-              }
-            },
-            drawDrawings: (drawings) => {
-              if (panePriceScale !== undefined) {
+              },
+              drawDrawings: (drawings) => {
                 drawPaneDrawings(
-                  context,
+                  baseContext,
                   drawings as never,
                   {
                     resolveDrawingTimeCoordinate: (time) =>
                       resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale),
-                    priceScale: panePriceScale,
+                    priceScale: primaryPriceScale,
                     selectedDrawingId,
                     hoveredDrawingId,
                     hoveredDrawingHandle,
@@ -662,195 +809,369 @@ export function createChartRenderCoordinator(deps: {
                     handleBackgroundColor: deps.getVisualTheme().colors.paneSurface,
                   },
                 );
-              }
-            },
-            paneDrawings: secondaryPaneDecorations.drawings,
-            drawDrawingSnapGuide: () => {
-              if (panePriceScale !== undefined) {
+              },
+              primaryDrawings: primaryPaneDecorations.drawings,
+              drawTradeLocationOverlay: () => {
+                drawTradeLocationOverlay(
+                  baseContext,
+                  primaryPaneDecorations.tradeLocationState,
+                  pane.height,
+                  timeScale,
+                  primaryPriceScale,
+                  {
+                    backgroundColor: deps.backgroundColor(),
+                  },
+                );
+              },
+              drawDrawingSnapGuide: () => {
                 drawDrawingSnapGuide(
-                  context,
+                  baseContext,
                   paneWidth,
                   pane.height,
-                  secondaryPaneDecorations.snapGuide,
+                  primaryPaneDecorations.snapGuide,
                   {
-                    priceScale: panePriceScale,
+                    priceScale: primaryPriceScale,
                     resolveDrawingTimeCoordinate: (time) =>
                       resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale),
                   },
                 );
-              }
+              },
+              drawMarkers: (source, rows) => {
+                const markerRows = activeVisibleRange !== null
+                  ? sliceRowsByIndexRange(rows as RowSet, activeVisibleRange.from, activeVisibleRange.to, 2)
+                  : (rows as RowSet);
+                const rendered = drawSeriesMarkers(
+                  baseContext,
+                  markerRows as never,
+                  (source as SeriesSourceLike).markers as never,
+                  timeScale,
+                  primaryPriceScale,
+                  paneWidth,
+                  pane.height,
+                  (source as SeriesSourceLike).kind as never,
+                );
+                markerGeometry.push(...rendered.map((marker) => ({
+                  ...marker,
+                  paneId: pane.id,
+                  x: layout.left + marker.x,
+                  y: layout.top + pane.top + marker.y,
+                })));
+              },
+            });
+          }
+
+          if (pane.kind === "secondary") {
+            const paneSeries = deps.getSecondarySeriesForPane(pane.id);
+            const secondaryPaneDecorations = buildSecondaryPaneDecorationsUseCase({
+              paneId: pane.id,
+              sources: paneSeries as never,
+              drawings: deps.getDrawingsByPane(pane.id) as never,
+              drawingSnapGuide: drawingSnapGuide as never,
+            });
+            const panePriceScale = deps.getSecondaryScale(pane.id);
+            const { hasPriceScale, rangeMin } = applySecondaryPaneScaleUseCase({
+              paneSeries: paneSeries as never,
+              secondaryRows,
+              paneHeight: pane.height,
+              priceScale: panePriceScale,
+              visibleRange: activeVisibleRange,
+            });
+            renderSecondaryPaneContentUseCase({
+              paneSeries,
+              hasPriceScale,
+              rowsFor: (source) => secondaryRows.get(source.id),
+              hasRows: (rows) => (rows?.length ?? 0) > 0,
+              applyPriceScaleRange: () => {},
+              renderSeries: (source, rows) => {
+                owner.renderSeriesSource(
+                  baseContext,
+                  source as SeriesSourceLike,
+                  rows as RowSet,
+                  pane.height,
+                  barWidth,
+                  (source as SeriesSourceLike).priceScale,
+                  rangeMin,
+                );
+              },
+              drawPriceLines: () => {
+                if (panePriceScale !== undefined) {
+                  drawPriceLines(
+                    baseContext,
+                    paneWidth,
+                    pane.height,
+                    panePriceScale,
+                    secondaryPaneDecorations.priceLines,
+                    chartOptions as never,
+                    deps.getPriceAxisFormatter(),
+                  );
+                }
+              },
+              drawDrawings: (drawings) => {
+                if (panePriceScale !== undefined) {
+                  drawPaneDrawings(
+                    baseContext,
+                    drawings as never,
+                    {
+                      resolveDrawingTimeCoordinate: (time) =>
+                        resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale),
+                      priceScale: panePriceScale,
+                      selectedDrawingId,
+                      hoveredDrawingId,
+                      hoveredDrawingHandle,
+                      selectionColor: deps.getVisualTheme().colors.selection,
+                      handleBackgroundColor: deps.getVisualTheme().colors.paneSurface,
+                    },
+                  );
+                }
+              },
+              paneDrawings: secondaryPaneDecorations.drawings,
+              drawDrawingSnapGuide: () => {
+                if (panePriceScale !== undefined) {
+                  drawDrawingSnapGuide(
+                    baseContext,
+                    paneWidth,
+                    pane.height,
+                    secondaryPaneDecorations.snapGuide,
+                    {
+                      priceScale: panePriceScale,
+                      resolveDrawingTimeCoordinate: (time) =>
+                        resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale),
+                    },
+                  );
+                }
+              },
+              drawMarkers: (source, rows) => {
+                const markerRows = activeVisibleRange !== null
+                  ? sliceRowsByIndexRange(rows as RowSet, activeVisibleRange.from, activeVisibleRange.to, 2)
+                  : (rows as RowSet);
+                const rendered = drawSeriesMarkers(
+                  baseContext,
+                  markerRows as never,
+                  (source as SeriesSourceLike).markers as never,
+                  timeScale,
+                  (source as SeriesSourceLike).priceScale,
+                  paneWidth,
+                  pane.height,
+                  (source as SeriesSourceLike).kind as never,
+                );
+                markerGeometry.push(...rendered.map((marker) => ({
+                  ...marker,
+                  paneId: pane.id,
+                  x: layout.left + marker.x,
+                  y: layout.top + pane.top + marker.y,
+                })));
+              },
+            });
+          }
+
+          baseContext.restore();
+
+          if (offscreen !== null) {
+            baseContext.strokeStyle = chartOptions.frameColor;
+            baseContext.strokeRect(0.5, 0.5, paneWidth - 1, pane.height - 1);
+          } else {
+            renderPaneChromeUseCase({
+              pane,
+              activePane,
+              crosshair,
+              primarySources,
+              primaryRowSets,
+              secondaryRows,
+              getSecondarySeriesForPane: (paneId) => deps.getSecondarySeriesForPane(paneId),
+              buildReadoutSeriesForPrimary: (nextPrimarySources, rowSets, nextCrosshair) =>
+                owner.buildReadoutSeriesForPrimary(
+                  nextPrimarySources as readonly SeriesSourceLike[],
+                  rowSets as ReadonlyMap<string, RowSet>,
+                  nextCrosshair,
+                ),
+              buildReadoutSeriesForPane: (paneSeries, rowSets, nextCrosshair) =>
+                owner.buildReadoutSeriesForPane(
+                  paneSeries as readonly SeriesSourceLike[],
+                  rowSets as ReadonlyMap<string, RowSet>,
+                  nextCrosshair,
+                ),
+              drawLegend: (entries) => {
+                deps.drawPaneLegend(baseContext, entries, {
+                  background: visualTheme.colors.paneLegendBackground,
+                  border: visualTheme.colors.paneLegendBorder,
+                  text: visualTheme.colors.paneLegendText,
+                  font: numericFont,
+                });
+              },
+              drawCrosshair: (localCrosshair) => {
+                deps.drawCrosshair(baseContext, paneWidth, pane.height, localCrosshair, deps.getCrosshairOptions());
+              },
+              drawFrameBorder: () => {
+                baseContext.strokeStyle = chartOptions.frameColor;
+                baseContext.strokeRect(0.5, 0.5, paneWidth - 1, pane.height - 1);
+              },
+            });
+          }
+          baseContext.restore();
+        }
+
+        const baseCrosshair = offscreen !== null ? null : crosshair;
+        renderPriceAxesUseCase({
+          paneFrames,
+          activePane,
+          crosshair: baseCrosshair,
+          hasPrimaryRows: primaryRows.length > 0,
+          findPrimaryPane: (panes) => panes.find((pane) => pane.kind === "primary"),
+          drawPrimaryAxis: (pane, localCrosshair) => {
+            drawPriceAxis(
+              baseContext,
+              layout,
+              pane.top,
+              pane.height,
+              primaryPriceScale,
+              localCrosshair,
+              axisOptions,
+              "primary",
+              deps.getPriceAxisFormatter(),
+              drawingOptions.magnetLabelVisible
+                && drawingSnapGuide?.paneId === "primary"
+                && drawingSnapGuide.price !== null
+                ? buildMagnetAxisTag(
+                    layout,
+                    pane.top,
+                    primaryPriceScale,
+                    drawingSnapGuide as never,
+                    deps.getPriceAxisFormatter(),
+                    chartOptions.priceAxisPosition,
+                    magnetTagStyle,
+                  )
+                : null,
+            );
+          },
+          getSecondaryAxisState: (paneId) => deps.getSecondarySeriesForPane(paneId)[0],
+          secondaryPaneHasRows: (paneId) =>
+            deps.getSecondarySeriesForPane(paneId).some(
+              (entry) => (secondaryRows.get(entry.id)?.length ?? 0) > 0,
+            ),
+          drawSecondaryAxis: (pane, state, localCrosshair) => {
+            drawPriceAxis(
+              baseContext,
+              layout,
+              pane.top,
+              pane.height,
+              (state as SeriesSourceLike).priceScale,
+              localCrosshair,
+              axisOptions,
+              (state as SeriesSourceLike).kind === "volume" ? "volume" : "primary",
+              deps.getPriceAxisFormatter(),
+              drawingOptions.magnetLabelVisible
+                && drawingSnapGuide?.paneId === pane.id
+                && drawingSnapGuide.price !== null
+                ? buildMagnetAxisTag(
+                    layout,
+                    pane.top,
+                    (state as SeriesSourceLike).priceScale,
+                    drawingSnapGuide as never,
+                    deps.getPriceAxisFormatter(),
+                    chartOptions.priceAxisPosition,
+                    magnetTagStyle,
+                  )
+                : null,
+            );
+          },
+        });
+
+        const firstSecondaryRows = secondaryRows.values().next().value;
+        const resolvedTimeAxisRows = primaryTimeAxisRows.length > 0
+          ? primaryTimeAxisRows
+          : (firstSecondaryRows ?? []);
+
+        if (offscreen !== null) {
+          if (resolvedTimeAxisRows.length > 0) {
+            drawTimeAxis(
+              baseContext,
+              layout,
+              resolvedTimeAxisRows as never,
+              timeScale,
+              null,
+              axisOptions,
+              deps.getTimeAxisFormatter(),
+              drawingOptions.timeMagnetLabelVisible && drawingSnapGuide?.time != null
+                ? buildMagnetTimeAxisTag(
+                    layout,
+                    resolvedTimeAxisRows as never,
+                    timeScale,
+                    drawingSnapGuide as never,
+                    deps.getTimeAxisFormatter(),
+                    magnetTagStyle,
+                  )
+                : null,
+            );
+          }
+
+          baseSnapshot = {
+            canvas,
+            layoutWidth: layout.width,
+            layoutHeight: layout.height,
+            dpr,
+            layout,
+            paneWidth,
+            plotHeight,
+            pointCount,
+            primaryRows,
+            primaryTimeAxisRows,
+            primarySources,
+            primaryRowSets,
+            secondaryRows,
+            paneFrames,
+            timeAxisRows: resolvedTimeAxisRows,
+          };
+
+          renderOverlayPass(canvas, context, dpr, baseSnapshot, crosshair);
+        } else {
+          baseSnapshot = null;
+          finishChartRenderUseCase({
+            primaryRows: primaryTimeAxisRows,
+            firstSecondaryRows,
+            hasRows: (rows) => (rows?.length ?? 0) > 0,
+            renderTimeAxis: (rows) => {
+              renderTimeAxisUseCase({
+                primaryRows: rows,
+                firstSecondaryRows: undefined,
+                hasRows: (nextRows) => (nextRows?.length ?? 0) > 0,
+                draw: (timeAxisRows) => {
+                  drawTimeAxis(
+                    context,
+                    layout,
+                    timeAxisRows as never,
+                    timeScale,
+                    crosshair,
+                    axisOptions,
+                    deps.getTimeAxisFormatter(),
+                    drawingOptions.timeMagnetLabelVisible && drawingSnapGuide?.time != null
+                      ? buildMagnetTimeAxisTag(
+                          layout,
+                          timeAxisRows as never,
+                          timeScale,
+                          drawingSnapGuide as never,
+                          deps.getTimeAxisFormatter(),
+                          magnetTagStyle,
+                        )
+                      : null,
+                  );
+                },
+              });
             },
-            drawMarkers: (source, rows) => {
-              const rendered = drawSeriesMarkers(
-                context,
-                rows as never,
-                (source as SeriesSourceLike).markers as never,
-                timeScale,
-                (source as SeriesSourceLike).priceScale,
-                paneWidth,
-                pane.height,
-                (source as SeriesSourceLike).kind as never,
-              );
-              markerGeometry.push(...rendered.map((marker) => ({
-                ...marker,
-                paneId: pane.id,
-                x: layout.left + marker.x,
-                y: layout.top + pane.top + marker.y,
-              })));
+            buildReadout: () => owner.buildReadout(crosshair, layout),
+            publishReadout: (readout) => {
+              deps.emitReadout(canvas, readout);
+            },
+            publishCrosshairMove: (readout) => {
+              deps.emitCrosshairMove(readout);
             },
           });
         }
-
-        context.restore();
-
-        renderPaneChromeUseCase({
-          pane,
-          activePane,
-          crosshair,
-          primarySources,
-          primaryRowSets,
-          secondaryRows,
-          getSecondarySeriesForPane: (paneId) => deps.getSecondarySeriesForPane(paneId),
-          buildReadoutSeriesForPrimary: (nextPrimarySources, rowSets, nextCrosshair) =>
-            owner.buildReadoutSeriesForPrimary(
-              nextPrimarySources as readonly SeriesSourceLike[],
-              rowSets as ReadonlyMap<string, RowSet>,
-              nextCrosshair,
-            ),
-          buildReadoutSeriesForPane: (paneSeries, rowSets, nextCrosshair) =>
-            owner.buildReadoutSeriesForPane(
-              paneSeries as readonly SeriesSourceLike[],
-              rowSets as ReadonlyMap<string, RowSet>,
-              nextCrosshair,
-            ),
-          drawLegend: (entries) => {
-            deps.drawPaneLegend(context, entries, {
-              background: visualTheme.colors.paneLegendBackground,
-              border: visualTheme.colors.paneLegendBorder,
-              text: visualTheme.colors.paneLegendText,
-              font: numericFont,
-            });
-          },
-          drawCrosshair: (localCrosshair) => {
-            deps.drawCrosshair(context, paneWidth, pane.height, localCrosshair, deps.getCrosshairOptions());
-          },
-          drawFrameBorder: () => {
-            context.strokeStyle = chartOptions.frameColor;
-            context.strokeRect(0.5, 0.5, paneWidth - 1, pane.height - 1);
-          },
-        });
-        context.restore();
+        // This snapshot is emitted after the same render pass that drew the markers.
+        // Consumers never reconstruct pane offsets or scale coordinates themselves.
+        deps.publishMarkerGeometry(markerGeometry);
+      } finally {
+        activeVisibleRange = null;
       }
-
-      renderPriceAxesUseCase({
-        paneFrames,
-        activePane,
-        crosshair,
-        hasPrimaryRows: primaryRows.length > 0,
-        findPrimaryPane: (panes) => panes.find((pane) => pane.kind === "primary"),
-        drawPrimaryAxis: (pane, localCrosshair) => {
-          drawPriceAxis(
-            context,
-            layout,
-            pane.top,
-            pane.height,
-            primaryPriceScale,
-            localCrosshair,
-            axisOptions,
-            "primary",
-            deps.getPriceAxisFormatter(),
-            drawingOptions.magnetLabelVisible
-              && drawingSnapGuide?.paneId === "primary"
-              && drawingSnapGuide.price !== null
-              ? buildMagnetAxisTag(
-                  layout,
-                  pane.top,
-                  primaryPriceScale,
-                  drawingSnapGuide as never,
-                  deps.getPriceAxisFormatter(),
-                  chartOptions.priceAxisPosition,
-                  magnetTagStyle,
-                )
-              : null,
-          );
-        },
-        getSecondaryAxisState: (paneId) => deps.getSecondarySeriesForPane(paneId)[0],
-        secondaryPaneHasRows: (paneId) =>
-          deps.getSecondarySeriesForPane(paneId).some(
-            (entry) => (secondaryRows.get(entry.id)?.length ?? 0) > 0,
-          ),
-        drawSecondaryAxis: (pane, state, localCrosshair) => {
-          drawPriceAxis(
-            context,
-            layout,
-            pane.top,
-            pane.height,
-            (state as SeriesSourceLike).priceScale,
-            localCrosshair,
-            axisOptions,
-            (state as SeriesSourceLike).kind === "volume" ? "volume" : "primary",
-            deps.getPriceAxisFormatter(),
-            drawingOptions.magnetLabelVisible
-              && drawingSnapGuide?.paneId === pane.id
-              && drawingSnapGuide.price !== null
-              ? buildMagnetAxisTag(
-                  layout,
-                  pane.top,
-                  (state as SeriesSourceLike).priceScale,
-                  drawingSnapGuide as never,
-                  deps.getPriceAxisFormatter(),
-                  chartOptions.priceAxisPosition,
-                  magnetTagStyle,
-                )
-              : null,
-          );
-        },
-      });
-
-      const firstSecondaryRows = secondaryRows.values().next().value;
-      finishChartRenderUseCase({
-        primaryRows: primaryTimeAxisRows,
-        firstSecondaryRows,
-        hasRows: (rows) => (rows?.length ?? 0) > 0,
-        renderTimeAxis: (rows) => {
-          renderTimeAxisUseCase({
-            primaryRows: rows,
-            firstSecondaryRows: undefined,
-            hasRows: (nextRows) => (nextRows?.length ?? 0) > 0,
-            draw: (timeAxisRows) => {
-              drawTimeAxis(
-                context,
-                layout,
-                timeAxisRows as never,
-                timeScale,
-                crosshair,
-                axisOptions,
-                deps.getTimeAxisFormatter(),
-                drawingOptions.timeMagnetLabelVisible && drawingSnapGuide?.time != null
-                  ? buildMagnetTimeAxisTag(
-                      layout,
-                      timeAxisRows as never,
-                      timeScale,
-                      drawingSnapGuide as never,
-                      deps.getTimeAxisFormatter(),
-                      magnetTagStyle,
-                    )
-                  : null,
-              );
-            },
-          });
-        },
-        buildReadout: () => owner.buildReadout(crosshair, layout),
-        publishReadout: (readout) => {
-          deps.emitReadout(canvas, readout);
-        },
-        publishCrosshairMove: (readout) => {
-          deps.emitCrosshairMove(readout);
-        },
-      });
-      // This snapshot is emitted after the same render pass that drew the markers.
-      // Consumers never reconstruct pane offsets or scale coordinates themselves.
-      deps.publishMarkerGeometry(markerGeometry);
     },
   };
 

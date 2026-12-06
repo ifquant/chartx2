@@ -22,13 +22,13 @@ export type MainSeriesBuilderExecutor = (
 ) => readonly MainSeriesBuilderDataPoint[];
 
 export const MAIN_SERIES_BUILDERS: Record<PhaseOneMainSeriesBuilder, MainSeriesBuilderExecutor> = {
-  "time-bars": (data) => [...data],
+  "time-bars": (data) => data,
   "heikin-ashi": (data) => buildHeikinAshiData(data),
   renko: (data, context) => buildRenkoData(data, context.renkoOptions),
   "line-break": (data, context) => buildLineBreakData(data, context.lineBreakOptions.lineCount),
   kagi: (data, context) => buildKagiData(data, context.kagiOptions),
   "point-figure": (data, context) => buildPointFigureData(data, context.pointFigureOptions),
-  range: (data) => [...data],
+  range: (data) => data,
 };
 
 export function applyMainSeriesBuilder(

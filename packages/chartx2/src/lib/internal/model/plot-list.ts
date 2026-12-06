@@ -18,9 +18,9 @@ type PlotRowIndex = Nominal<number, "PlotRowIndex">;
 const CHUNK_SIZE = 30;
 
 export class PlotList<TRow extends PlotRow = PlotRow> {
-  private items: readonly TRow[] = [];
+  private items: TRow[] = [];
   private minMaxCache: Map<PlotRowValueIndex, Map<number, MinMax | null>> = new Map();
-  private indicesCache: readonly TimePointIndex[] = [];
+  private indicesCache: TimePointIndex[] = [];
 
   public last(): TRow | null {
     return this.size() > 0 ? this.items[this.items.length - 1] : null;
@@ -52,8 +52,43 @@ export class PlotList<TRow extends PlotRow = PlotRow> {
 
   public setData(rows: readonly TRow[]): void {
     this.minMaxCache.clear();
-    this.items = rows;
-    this.indicesCache = rows.map((row) => row.index);
+    this.items = [...rows];
+    const indices = new Array<TimePointIndex>(rows.length);
+    for (let i = 0; i < rows.length; i += 1) {
+      indices[i] = rows[i]!.index;
+    }
+    this.indicesCache = indices;
+  }
+
+  public updateLast(row: TRow): void {
+    if (this.items.length === 0) {
+      this.append(row);
+      return;
+    }
+    const lastPos = this.items.length - 1;
+    const prevIndex = this.items[lastPos]!.index;
+    this.items[lastPos] = row;
+    this.indicesCache[lastPos] = row.index;
+    this.invalidateChunkForIndex(prevIndex);
+    if (row.index !== prevIndex) {
+      this.invalidateChunkForIndex(row.index);
+    }
+  }
+
+  public append(row: TRow): void {
+    this.items.push(row);
+    this.indicesCache.push(row.index);
+    this.invalidateChunkForIndex(row.index);
+  }
+
+  private invalidateChunkForIndex(index: TimePointIndex): void {
+    if (this.minMaxCache.size === 0) {
+      return;
+    }
+    const chunkIndex = Math.floor(index / CHUNK_SIZE);
+    for (const cache of this.minMaxCache.values()) {
+      cache.delete(chunkIndex);
+    }
   }
 
   public contains(index: TimePointIndex): boolean {

@@ -11,8 +11,11 @@ export function handlePointerLeaveRuntime(
     clearHoveredDrawing(): void;
     clearHoveredDrawingHandle(): void;
     clearDrawingSnapGuide(): void;
+    getHoveredDrawingId?: () => string | null;
+    getHoveredDrawingHandle?: () => "start" | "end" | null;
     setCursor(cursor: string): void;
     render(): void;
+    renderOverlay?: () => void;
   },
 ): void {
   if (
@@ -25,12 +28,19 @@ export function handlePointerLeaveRuntime(
     return;
   }
 
+  const hadHovered =
+    (deps.getHoveredDrawingId?.() ?? null) !== null
+    || (deps.getHoveredDrawingHandle?.() ?? null) !== null;
   deps.clearCrosshair();
   deps.clearHoveredDrawing();
   deps.clearHoveredDrawingHandle();
   deps.clearDrawingSnapGuide();
   deps.setCursor("default");
-  deps.render();
+  if (!hadHovered && deps.renderOverlay !== undefined) {
+    deps.renderOverlay();
+  } else {
+    deps.render();
+  }
 }
 
 export function handlePointerUpRuntime(

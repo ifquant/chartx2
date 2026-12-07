@@ -5,7 +5,9 @@ import type { PriceLineState } from "./chart-price-line-runtime";
 import type {
   PhaseOneBandFill,
   PhaseOneBgBand,
+  PhaseOneFootprintBar,
   PhaseOneTradeConnector,
+  PhaseOneVolumeProfile,
 } from "./chart-api-types";
 
 type LayoutOptions = {
@@ -556,6 +558,335 @@ export function drawTradeConnectors(
       context.strokeRect(mx - w / 2, my - 7, w, 14);
       context.fillStyle = stroke;
       context.fillText(label, mx, my);
+    }
+  }
+
+  context.restore();
+}
+
+function formatCompactOrderflowVol(vol: number): string {
+  const abs = Math.abs(vol);
+  if (abs >= 1_000_000) return `${(vol / 1_000_000).toFixed(1)}M`;
+  if (abs >= 10_000) return `${(vol / 1_000).toFixed(0)}k`;
+  if (abs >= 1_000) return `${(vol / 1_000).toFixed(1)}k`;
+  return String(Math.round(vol));
+}
+
+/**
+ * Renders an institutional Volume Profile histogram (Buy/Sell stacked horizontal bins,
+ * Value Area 70% band, dashed VAH/VAL levels, and solid POC line + right-edge label)
+ * directly on the primary price scale canvas.
+ */
+export function drawPrimaryVolumeProfile(
+  context: CanvasRenderingContext2D,
+  profile: PhaseOneVolumeProfile,
+  paneWidth: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  deps: {
+    positiveColor: string;
+    negativeColor: string;
+    accentColor: string;
+    backgroundColor: string;
+    textColor: string;
+    priceFormatter?: ((value: number) => string) | null;
+  },
+): void {
+  if (!profile || profile.bins.length === 0 || paneWidth <= 40 || paneHeight <= 24) {
+    return;
+  }
+  let maxBinVol = 0;
+  for (let i = 0; i < profile.bins.length; i += 1) {
+    const tv = profile.bins[i]!.totalVolume;
+    if (tv > maxBinVol) maxBinVol = tv;
+  }
+  if (maxBinVol <= 0) {
+    return;
+  }
+
+  const side = profile.side ?? "right";
+  const maxWidthRatio = Math.max(0.08, Math.min(0.45, profile.maxWidthRatio ?? 0.22));
+  const maxBarPx = Math.max(24, Math.floor(paneWidth * maxWidthRatio));
+  const buyColor = profile.buyColor ?? deps.positiveColor;
+  const sellColor = profile.sellColor ?? deps.negativeColor;
+  const pocColor = profile.pocColor ?? deps.accentColor;
+  const vaColor = profile.valueAreaColor ?? deps.accentColor;
+  const fmtPrice = (v: number) =>
+    deps.priceFormatter ? deps.priceFormatter(v) : formatPriceAxisLabel(v);
+
+  context.save();
+
+  // 1. Subtle Value Area shading band across the plot
+  const yVah = toCoordinate(priceScale.priceToCoordinate(profile.vahPrice));
+  const yVal = toCoordinate(priceScale.priceToCoordinate(profile.valPrice));
+  if (Number.isFinite(yVah) && Number.isFinite(yVal)) {
+    const vaTop = Math.max(0, Math.min(yVah, yVal));
+    const vaBot = Math.min(paneHeight, Math.max(yVah, yVal));
+    if (vaBot > vaTop) {
+      context.fillStyle = withAlpha(vaColor, 0.055);
+      context.fillRect(0, vaTop, paneWidth, vaBot - vaTop);
+    }
+
+    // Dashed VAH / VAL reference guides
+    context.strokeStyle = withAlpha(vaColor, 0.42);
+    context.lineWidth = 1;
+    context.setLineDash([4, 4]);
+    for (const yGuide of [yVah, yVal]) {
+      if (yGuide >= 0 && yGuide <= paneHeight) {
+        context.beginPath();
+        context.moveTo(0, Math.round(yGuide) + 0.5);
+        context.lineTo(paneWidth, Math.round(yGuide) + 0.5);
+        context.stroke();
+      }
+    }
+    context.setLineDash([]);
+  }
+
+  // 2. Stacked Buy / Sell horizontal histogram bins
+  for (let i = 0; i < profile.bins.length; i += 1) {
+    const bin = profile.bins[i]!;
+    if (bin.totalVolume <= 0) continue;
+    const yHi = toCoordinate(priceScale.priceToCoordinate(bin.priceHigh));
+    const yLo = toCoordinate(priceScale.priceToCoordinate(bin.priceLow));
+    if (!Number.isFinite(yHi) || !Number.isFinite(yLo)) continue;
+    const top = Math.min(yHi, yLo);
+    const bot = Math.max(yHi, yLo);
+    if (bot < -2 || top > paneHeight + 2) continue;
+
+    const rawHeight = Math.max(2, bot - top);
+    const barH = Math.max(1.5, rawHeight - 1);
+    const y = top + (rawHeight - barH) * 0.5;
+    const totalPx = Math.max(2, (bin.totalVolume / maxBinVol) * maxBarPx);
+    const buyRatio = Math.max(0, Math.min(1, bin.buyVolume / Math.max(1e-9, bin.totalVolume)));
+    const buyPx = totalPx * buyRatio;
+    const sellPx = totalPx - buyPx;
+    const alpha = bin.isPoc ? 0.62 : bin.inValueArea ? 0.36 : 0.19;
+
+    if (side === "right") {
+      const startX = paneWidth - totalPx;
+      if (sellPx > 0.25) {
+        context.fillStyle = withAlpha(sellColor, alpha);
+        context.fillRect(startX, y, sellPx, barH);
+      }
+      if (buyPx > 0.25) {
+        context.fillStyle = withAlpha(buyColor, alpha);
+        context.fillRect(startX + sellPx, y, buyPx, barH);
+      }
+      if (bin.isPoc) {
+        context.strokeStyle = withAlpha(pocColor, 0.9);
+        context.lineWidth = 1;
+        context.strokeRect(startX + 0.5, y + 0.5, Math.max(1, totalPx - 1), Math.max(1, barH - 1));
+      }
+    } else {
+      if (buyPx > 0.25) {
+        context.fillStyle = withAlpha(buyColor, alpha);
+        context.fillRect(0, y, buyPx, barH);
+      }
+      if (sellPx > 0.25) {
+        context.fillStyle = withAlpha(sellColor, alpha);
+        context.fillRect(buyPx, y, sellPx, barH);
+      }
+      if (bin.isPoc) {
+        context.strokeStyle = withAlpha(pocColor, 0.9);
+        context.lineWidth = 1;
+        context.strokeRect(0.5, y + 0.5, Math.max(1, totalPx - 1), Math.max(1, barH - 1));
+      }
+    }
+  }
+
+  // 3. Solid Point of Control (POC) line + compact VAH / POC / VAL labels
+  const yPoc = toCoordinate(priceScale.priceToCoordinate(profile.pocPrice));
+  if (Number.isFinite(yPoc) && yPoc >= 0 && yPoc <= paneHeight) {
+    const py = Math.round(yPoc) + 0.5;
+    context.strokeStyle = withAlpha(pocColor, 0.9);
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(0, py);
+    context.lineTo(paneWidth, py);
+    context.stroke();
+
+    context.font = 'bold 10px "SF Mono", "Menlo", monospace';
+    context.textBaseline = "middle";
+    context.textAlign = side === "right" ? "right" : "left";
+    const pocLabel = `POC ${fmtPrice(profile.pocPrice)}`;
+    const tagW = context.measureText(pocLabel).width + 10;
+    const tagX = side === "right" ? paneWidth - tagW - 4 : 4;
+    const tagY = Math.max(10, Math.min(paneHeight - 10, yPoc));
+    context.fillStyle = withAlpha(deps.backgroundColor, 0.92);
+    context.fillRect(tagX, tagY - 8, tagW, 16);
+    context.strokeStyle = withAlpha(pocColor, 0.85);
+    context.lineWidth = 1;
+    context.strokeRect(tagX + 0.5, tagY - 7.5, tagW - 1, 15);
+    context.fillStyle = pocColor;
+    context.fillText(pocLabel, side === "right" ? paneWidth - 9 : 9, tagY);
+  }
+
+  // Compact top-right provenance & VAH/VAL summary badge
+  if (profile.basisLabel) {
+    context.font = '10px "SF Mono", "Menlo", monospace';
+    context.textBaseline = "top";
+    context.textAlign = side === "right" ? "right" : "left";
+    const badge = `VP(${profile.basisLabel}) VAH ${fmtPrice(profile.vahPrice)} · VAL ${fmtPrice(profile.valPrice)}`;
+    const w = context.measureText(badge).width + 10;
+    const bx = side === "right" ? Math.max(4, paneWidth - w - 4) : 4;
+    context.fillStyle = withAlpha(deps.backgroundColor, 0.82);
+    context.fillRect(bx, 4, w, 16);
+    context.fillStyle = deps.textColor;
+    context.fillText(badge, side === "right" ? bx + w - 5 : bx + 5, 7);
+  }
+
+  context.restore();
+}
+
+/**
+ * Renders institutional Orderflow Footprint cluster cells (Bid × Ask ladders, POC highlight box,
+ * diagonal buy/sell imbalance accents, and a compact bottom Delta strip) aligned to each bar's
+ * horizontal coordinate and vertical price scale.
+ */
+export function drawPrimaryFootprintBars(
+  context: CanvasRenderingContext2D,
+  footprintBars: readonly PhaseOneFootprintBar[],
+  paneWidth: number,
+  paneHeight: number,
+  barWidth: number,
+  priceScale: PriceScale,
+  resolveTimeX: (time: number) => number | null,
+  deps: {
+    positiveColor: string;
+    negativeColor: string;
+    accentColor: string;
+    backgroundColor: string;
+    textColor: string;
+  },
+): void {
+  if (footprintBars.length === 0 || paneWidth <= 20 || paneHeight <= 24) {
+    return;
+  }
+
+  // Compute global max level volume across visible bars for consistent heatmap intensity
+  let maxLevelVol = 1;
+  const visibleBars: Array<{ bar: PhaseOneFootprintBar; x: number }> = [];
+  for (let i = 0; i < footprintBars.length; i += 1) {
+    const fp = footprintBars[i]!;
+    const x = resolveTimeX(fp.time);
+    if (x === null || !Number.isFinite(x)) continue;
+    if (x < -barWidth - 10 || x > paneWidth + barWidth + 10) continue;
+    visibleBars.push({ bar: fp, x });
+    for (let j = 0; j < fp.levels.length; j += 1) {
+      const lv = fp.levels[j]!;
+      const total = lv.bidVolume + lv.askVolume;
+      if (total > maxLevelVol) maxLevelVol = total;
+    }
+  }
+  if (visibleBars.length === 0) {
+    return;
+  }
+
+  context.save();
+  const cellW = Math.max(4, Math.min(84, barWidth * 0.94));
+  const showBidAskNumbers = cellW >= 30;
+  const showCompactDeltaStrip = cellW >= 12 && paneHeight >= 80;
+  const deltaStripTop = paneHeight - 16;
+
+  if (showCompactDeltaStrip) {
+    context.fillStyle = withAlpha(deps.backgroundColor, 0.82);
+    context.fillRect(0, deltaStripTop, paneWidth, 16);
+    context.strokeStyle = withAlpha(deps.textColor, 0.16);
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(0, deltaStripTop + 0.5);
+    context.lineTo(paneWidth, deltaStripTop + 0.5);
+    context.stroke();
+  }
+
+  for (let i = 0; i < visibleBars.length; i += 1) {
+    const { bar: fp, x } = visibleBars[i]!;
+    const levels = fp.levels;
+    if (levels.length === 0) continue;
+
+    // Estimate vertical row height from adjacent levels on the price scale
+    let stepPx = 10;
+    if (levels.length >= 2) {
+      const y0 = toCoordinate(priceScale.priceToCoordinate(levels[0]!.price));
+      const y1 = toCoordinate(priceScale.priceToCoordinate(levels[1]!.price));
+      const diff = Math.abs(y1 - y0);
+      if (Number.isFinite(diff) && diff > 1) {
+        stepPx = Math.max(3, Math.min(22, diff));
+      }
+    }
+    const rowH = Math.max(2.5, stepPx - 1);
+    const left = x - cellW * 0.5;
+
+    for (let j = 0; j < levels.length; j += 1) {
+      const lv = levels[j]!;
+      const yMid = toCoordinate(priceScale.priceToCoordinate(lv.price));
+      if (!Number.isFinite(yMid) || yMid < -rowH || yMid > (showCompactDeltaStrip ? deltaStripTop : paneHeight) + rowH) {
+        continue;
+      }
+      const top = yMid - rowH * 0.5;
+      const total = lv.bidVolume + lv.askVolume;
+      const intensity = Math.max(0.14, Math.min(0.68, (total / maxLevelVol) * 0.68));
+      const deltaColor = lv.delta >= 0 ? deps.positiveColor : deps.negativeColor;
+
+      if (cellW < 6) {
+        // Ultra-zoomed-out clean micro-indicator (POC + imbalance ticks only)
+        if (lv.isPoc) {
+          context.fillStyle = deps.accentColor;
+          context.fillRect(x - 1.5, yMid - 1.5, 3, 3);
+        } else if (lv.imbalance) {
+          context.fillStyle = lv.imbalance === "buy" ? deps.positiveColor : deps.negativeColor;
+          context.fillRect(x - 1, yMid - 1, 2, 2);
+        }
+        continue;
+      }
+
+      // Heat cell fill
+      context.fillStyle = withAlpha(deltaColor, intensity);
+      context.fillRect(left, top, cellW, rowH);
+
+      // Diagonal imbalance side accent bar (buy = right/red, sell = left/green)
+      if (lv.imbalance === "buy") {
+        context.fillStyle = deps.positiveColor;
+        context.fillRect(left + cellW - 2.5, top, 2.5, rowH);
+      } else if (lv.imbalance === "sell") {
+        context.fillStyle = deps.negativeColor;
+        context.fillRect(left, top, 2.5, rowH);
+      }
+
+      // Bar POC bright highlight box
+      if (lv.isPoc) {
+        context.strokeStyle = deps.accentColor;
+        context.lineWidth = 1.2;
+        context.strokeRect(left + 0.5, top + 0.5, Math.max(1, cellW - 1), Math.max(1, rowH - 1));
+      }
+
+      // Tabular Bid × Ask numeric labels at wide zoom
+      if (showBidAskNumbers && rowH >= 9) {
+        context.font = lv.imbalance
+          ? 'bold 9px "SF Mono", "Menlo", monospace'
+          : '9px "SF Mono", "Menlo", monospace';
+        context.textBaseline = "middle";
+        context.textAlign = "center";
+        const label = `${formatCompactOrderflowVol(lv.bidVolume)}×${formatCompactOrderflowVol(lv.askVolume)}`;
+        context.fillStyle = deps.textColor;
+        context.fillText(label, x, yMid);
+      }
+    }
+
+    // Bottom per-bar Net Delta strip
+    if (showCompactDeltaStrip) {
+      context.font = '9px "SF Mono", "Menlo", monospace';
+      context.textBaseline = "middle";
+      context.textAlign = "center";
+      const dColor = fp.delta >= 0 ? deps.positiveColor : deps.negativeColor;
+      context.fillStyle = dColor;
+      const dText = `${fp.delta >= 0 ? "+" : ""}${formatCompactOrderflowVol(fp.delta)}`;
+      if (cellW >= 24) {
+        context.fillText(dText, x, deltaStripTop + 8);
+      } else {
+        const dotH = Math.max(2, Math.min(10, (Math.abs(fp.delta) / Math.max(1, fp.totalVolume)) * 12));
+        context.fillRect(x - Math.max(2, cellW * 0.28), deltaStripTop + (16 - dotH) * 0.5, Math.max(4, cellW * 0.56), dotH);
+      }
     }
   }
 

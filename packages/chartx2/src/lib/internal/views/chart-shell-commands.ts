@@ -146,6 +146,12 @@ export function applyChartOptions(
     if (options.display.tradeConnectors !== undefined) {
       deps.setDisplayOption("tradeConnectors", options.display.tradeConnectors);
     }
+    if (options.display.volumeProfile !== undefined) {
+      deps.setDisplayOption("volumeProfile", options.display.volumeProfile);
+    }
+    if (options.display.footprintBars !== undefined) {
+      deps.setDisplayOption("footprintBars", options.display.footprintBars);
+    }
   }
 
   const onlyOverlayDisplayChange =
@@ -162,6 +168,8 @@ export function applyChartOptions(
     options.display.bgBands === undefined &&
     options.display.barColors === undefined &&
     options.display.tradeConnectors === undefined &&
+    options.display.volumeProfile === undefined &&
+    options.display.footprintBars === undefined &&
     (options.display.syncedCrosshairTime !== undefined || options.display.countdownText !== undefined);
 
   if (onlyOverlayDisplayChange && deps.renderOverlay !== undefined) {

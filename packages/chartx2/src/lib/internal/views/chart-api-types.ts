@@ -259,6 +259,57 @@ export type PhaseOneTradeConnector = {
   color?: string;
 };
 
+export type PhaseOneVolumeProfileBin = {
+  priceLow: number;
+  priceHigh: number;
+  priceMid: number;
+  buyVolume: number;
+  sellVolume: number;
+  totalVolume: number;
+  isPoc?: boolean;
+  inValueArea?: boolean;
+};
+
+export type PhaseOneVolumeProfile = {
+  id: string;
+  label?: string;
+  /** "right" docks histogram against the right plot edge (TradingView VPVR style); "left" docks on the left edge. */
+  side?: "right" | "left";
+  /** Fraction of pane width occupied by the peak-volume bin (default 0.22). */
+  maxWidthRatio?: number;
+  pocPrice: number;
+  vahPrice: number;
+  valPrice: number;
+  totalVolume: number;
+  buyColor?: string;
+  sellColor?: string;
+  pocColor?: string;
+  valueAreaColor?: string;
+  /** Provenance label (e.g. "逐笔精确" or "K线近似"). */
+  basisLabel?: string;
+  bins: readonly PhaseOneVolumeProfileBin[];
+};
+
+export type PhaseOneFootprintLevel = {
+  price: number;
+  bidVolume: number;
+  askVolume: number;
+  delta: number;
+  isPoc?: boolean;
+  imbalance?: "buy" | "sell" | null;
+};
+
+export type PhaseOneFootprintBar = {
+  time: number;
+  totalVolume: number;
+  delta: number;
+  cumDelta: number;
+  pocPrice: number;
+  buyImbalanceCount: number;
+  sellImbalanceCount: number;
+  levels: readonly PhaseOneFootprintLevel[];
+};
+
 export type PhaseOneOverlayPlotStyle = "line" | "stepline" | "dots";
 
 export type PhaseOneChartOptions = {
@@ -316,6 +367,8 @@ export type PhaseOneChartOptions = {
     bgBands?: readonly PhaseOneBgBand[];
     barColors?: readonly PhaseOneBarColor[];
     tradeConnectors?: readonly PhaseOneTradeConnector[];
+    volumeProfile?: PhaseOneVolumeProfile | null;
+    footprintBars?: readonly PhaseOneFootprintBar[];
   };
 };
 

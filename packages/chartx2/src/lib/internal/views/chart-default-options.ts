@@ -8,11 +8,13 @@ import type {
   PhaseOneCandlestickSeriesOptions,
   PhaseOneChartOptions,
   PhaseOneCompareSeriesOptions,
+  PhaseOneFootprintBar,
   PhaseOneHistogramSeriesOptions,
   PhaseOneLineSeriesOptions,
   PhaseOneMovingAverageStudyOptions,
   PhaseOnePriceLineOptions,
   PhaseOneTradeConnector,
+  PhaseOneVolumeProfile,
   PhaseOneVolumeSeriesOptions,
 } from "./chart-api-types";
 
@@ -102,6 +104,8 @@ export type RequiredDisplayOptions = {
   bgBands: readonly PhaseOneBgBand[];
   barColors: readonly PhaseOneBarColor[];
   tradeConnectors: readonly PhaseOneTradeConnector[];
+  volumeProfile: PhaseOneVolumeProfile | null;
+  footprintBars: readonly PhaseOneFootprintBar[];
 };
 
 export function createDefaultDisplayOptions(): RequiredDisplayOptions {
@@ -117,6 +121,8 @@ export function createDefaultDisplayOptions(): RequiredDisplayOptions {
     bgBands: [],
     barColors: [],
     tradeConnectors: [],
+    volumeProfile: null,
+    footprintBars: [],
   };
 }
 

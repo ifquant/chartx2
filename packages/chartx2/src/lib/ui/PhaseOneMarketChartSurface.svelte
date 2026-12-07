@@ -1190,11 +1190,22 @@
     const bgBands = model.bgBands ?? [];
     const barColors = model.barColors ?? [];
     const tradeConnectors = model.tradeConnectors ?? [];
+    const volumeProfile = model.volumeProfile ?? null;
+    const footprintBars = model.footprintBars ?? [];
+    const vpSig = volumeProfile
+      ? `${volumeProfile.id}:${volumeProfile.bins.length}:${volumeProfile.pocPrice}:${volumeProfile.vahPrice}:${volumeProfile.valPrice}:${volumeProfile.totalVolume}:${volumeProfile.side ?? "right"}`
+      : "";
+    const fpSig =
+      footprintBars.length > 0
+        ? `${footprintBars.length}:${footprintBars[0]?.time}:${footprintBars.at(-1)?.time}:${footprintBars.at(-1)?.delta}:${footprintBars.at(-1)?.levels.length}`
+        : "";
     const sig = [
       bandFills.map((b) => `${b.id}:${b.upperColor ?? ""}:${b.lowerColor ?? ""}:${b.opacity ?? ""}:${b.data.length}:${b.data.at(-1)?.time ?? ""}:${b.data.at(-1)?.upper ?? ""}`).join(","),
       bgBands.map((b) => `${b.id}:${b.startTime}:${b.endTime}:${b.color}:${b.opacity ?? ""}`).join(","),
       barColors.length > 0 ? `${barColors.length}:${barColors[0]?.time}:${barColors[0]?.color}:${barColors.at(-1)?.time}:${barColors.at(-1)?.color}` : "",
       tradeConnectors.map((c) => `${c.id}:${c.entryTime}:${c.exitTime}:${c.pnl ?? ""}:${c.color ?? ""}`).join(","),
+      vpSig,
+      fpSig,
     ].join("||");
     if (sig === lastAppliedStrategyDecorSignature) {
       return;
@@ -1206,6 +1217,8 @@
         bgBands,
         barColors,
         tradeConnectors,
+        volumeProfile,
+        footprintBars,
       },
     });
   }
@@ -2307,6 +2320,8 @@
   data-bg-band-count={model.bgBands?.length ?? 0}
   data-bar-color-count={model.barColors?.length ?? 0}
   data-trade-connector-count={model.tradeConnectors?.length ?? 0}
+  data-vp-bin-count={model.volumeProfile?.bins.length ?? 0}
+  data-footprint-bar-count={model.footprintBars?.length ?? 0}
   data-price-line-count={resolvedPriceLines.length}
   data-drawing-count={resolvePhaseOneMarketChartDrawings(model).length}
   data-display-mode={resolvePhaseOneMarketChartDisplayMode(model)}

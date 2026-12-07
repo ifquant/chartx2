@@ -6,6 +6,8 @@ import type {
   PhaseOneCandlestickData,
   PhaseOneChartOptions,
   PhaseOneDrawingLineStyle,
+  PhaseOneFootprintBar,
+  PhaseOneFootprintLevel,
   PhaseOneHistogramData,
   PhaseOneLineData,
   PhaseOneMagnetMode,
@@ -16,6 +18,8 @@ import type {
   PhaseOneSeriesMarker,
   PhaseOneTradeConnector,
   PhaseOneVolumeData,
+  PhaseOneVolumeProfile,
+  PhaseOneVolumeProfileBin,
 } from "./market";
 import type {
   PhaseOneMarketChartDataIdentityV1,
@@ -89,6 +93,10 @@ export type PhaseOneMarketChartBandFill = PhaseOneBandFill;
 export type PhaseOneMarketChartBgBand = PhaseOneBgBand;
 export type PhaseOneMarketChartBarColor = PhaseOneBarColor;
 export type PhaseOneMarketChartTradeConnector = PhaseOneTradeConnector;
+export type PhaseOneMarketChartVolumeProfileBin = PhaseOneVolumeProfileBin;
+export type PhaseOneMarketChartVolumeProfile = PhaseOneVolumeProfile;
+export type PhaseOneMarketChartFootprintLevel = PhaseOneFootprintLevel;
+export type PhaseOneMarketChartFootprintBar = PhaseOneFootprintBar;
 
 export interface PhaseOneMainChartTypeOptions {
   renkoBoxSizeMode?: "auto" | "fixed";
@@ -247,6 +255,8 @@ export interface PhaseOneMarketChartSurfaceModel {
   bgBands?: readonly PhaseOneMarketChartBgBand[];
   barColors?: readonly PhaseOneMarketChartBarColor[];
   tradeConnectors?: readonly PhaseOneMarketChartTradeConnector[];
+  volumeProfile?: PhaseOneMarketChartVolumeProfile | null;
+  footprintBars?: readonly PhaseOneMarketChartFootprintBar[];
   priceLines?: readonly PhaseOneMarketChartPriceLine[];
   drawings?: readonly PhaseOneMarketChartDrawing[];
   markers?: readonly PhaseOneSeriesMarker[];

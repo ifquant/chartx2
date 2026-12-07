@@ -49,6 +49,8 @@ import {
   drawPriceLines,
   drawPrimaryBandFills,
   drawPrimaryBgBands,
+  drawPrimaryFootprintBars,
+  drawPrimaryVolumeProfile,
   drawSeriesMarkers,
   drawTradeConnectors,
   drawTradeLocationOverlay,
@@ -74,11 +76,13 @@ import type {
   PhaseOneBandFill,
   PhaseOneBarColor,
   PhaseOneBgBand,
+  PhaseOneFootprintBar,
   PhaseOneReadoutBody,
   PhaseOneReadoutDetail,
   PhaseOneReadoutSeriesDetail,
   PhaseOneSeriesMarkerGeometry,
   PhaseOneTradeConnector,
+  PhaseOneVolumeProfile,
 } from "./chart-api-types";
 import type { ChartxVisualTheme } from "../../visual-theme";
 
@@ -206,6 +210,8 @@ type ChartDisplayOptionsLike = {
   bgBands?: readonly PhaseOneBgBand[];
   barColors?: readonly PhaseOneBarColor[];
   tradeConnectors?: readonly PhaseOneTradeConnector[];
+  volumeProfile?: PhaseOneVolumeProfile | null;
+  footprintBars?: readonly PhaseOneFootprintBar[];
 };
 
 type RendererRuntime = {
@@ -905,6 +911,23 @@ export function createChartRenderCoordinator(deps: {
                 visualTheme.colors.primarySeries,
               );
             }
+            if (displayOptions?.volumeProfile && displayOptions.volumeProfile.bins.length > 0) {
+              drawPrimaryVolumeProfile(
+                baseContext,
+                displayOptions.volumeProfile,
+                paneWidth,
+                pane.height,
+                primaryPriceScale,
+                {
+                  positiveColor: visualTheme.colors.positive,
+                  negativeColor: visualTheme.colors.negative,
+                  accentColor: visualTheme.colors.selection,
+                  backgroundColor: deps.backgroundColor(),
+                  textColor: visualTheme.colors.mutedText,
+                  priceFormatter: deps.getPriceAxisFormatter(),
+                },
+              );
+            }
 
             renderPrimaryPaneContentUseCase({
               hasPrimaryData: primaryRows.length > 0,
@@ -975,6 +998,24 @@ export function createChartRenderCoordinator(deps: {
                     backgroundColor: deps.backgroundColor(),
                   },
                 );
+                if (displayOptions?.footprintBars && displayOptions.footprintBars.length > 0) {
+                  drawPrimaryFootprintBars(
+                    baseContext,
+                    displayOptions.footprintBars,
+                    paneWidth,
+                    pane.height,
+                    barWidth,
+                    primaryPriceScale,
+                    resolvePrimaryTimeX,
+                    {
+                      positiveColor: visualTheme.colors.positive,
+                      negativeColor: visualTheme.colors.negative,
+                      accentColor: visualTheme.colors.selection,
+                      backgroundColor: deps.backgroundColor(),
+                      textColor: visualTheme.colors.text,
+                    },
+                  );
+                }
                 if (displayOptions?.tradeConnectors && displayOptions.tradeConnectors.length > 0) {
                   drawTradeConnectors(
                     baseContext,

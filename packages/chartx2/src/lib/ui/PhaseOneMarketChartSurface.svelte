@@ -37,7 +37,10 @@
     formatVolumeAxisLabel,
   } from "../internal/views/chart-axis-format";
   import { formatBarCountdown } from "../internal/views/chart-axis-tags";
-  import { computeFootprintDecorationSignature } from "../internal/views/chart-pane-decoration-render";
+  import {
+    computeFootprintDecorationSignature,
+    computeVolumeProfileDecorationSignature,
+  } from "../internal/views/chart-pane-decoration-render";
   import {
     consumePhaseOneMarketChartTimeFocusCommand,
     mintPhaseOneMarketChartMountLifecycleReceipt,
@@ -1193,19 +1196,9 @@
     const tradeConnectors = model.tradeConnectors ?? [];
     const volumeProfile = model.volumeProfile ?? null;
     const footprintBars = model.footprintBars ?? [];
-    let vpChecksum = 2166136261;
-    if (volumeProfile) {
-      for (const bin of volumeProfile.bins) {
-        vpChecksum = Math.imul(vpChecksum ^ Math.round(bin.buyVolume * 10), 16777619) >>> 0;
-        vpChecksum = Math.imul(vpChecksum ^ Math.round(bin.sellVolume * 10), 16777619) >>> 0;
-        vpChecksum = Math.imul(vpChecksum ^ ((bin.isPoc ? 2 : 0) | (bin.inValueArea ? 1 : 0)), 16777619) >>> 0;
-      }
-    }
-    const vpSig = volumeProfile
-      ? `${volumeProfile.id}:${volumeProfile.bins.length}:${volumeProfile.pocPrice}:${volumeProfile.vahPrice}:${volumeProfile.valPrice}:${volumeProfile.totalVolume}:${volumeProfile.side ?? "right"}:${volumeProfile.basisLabel ?? ""}:${vpChecksum}`
-      : "";
-    // N-18: Hash full bar + per-level prices/bid/ask/imbalance/POC so live forming-bar
-    // updates invalidate Canvas cache even when delta and imbalance flags stay unchanged.
+    const vpSig = computeVolumeProfileDecorationSignature(volumeProfile);
+    // N-18: Hash full IEEE-754 float64 bits for bar + per-level prices/bid/ask/delta/imbalance/POC
+    // so sub-0.01 ticks, delta sign flips, and live forming-bar updates always invalidate Canvas cache.
     const fpSig = computeFootprintDecorationSignature(footprintBars);
     const sig = [
       bandFills.map((b) => `${b.id}:${b.upperColor ?? ""}:${b.lowerColor ?? ""}:${b.opacity ?? ""}:${b.data.length}:${b.data.at(-1)?.time ?? ""}:${b.data.at(-1)?.upper ?? ""}`).join(","),

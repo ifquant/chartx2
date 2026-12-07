@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PriceRangeImpl, PriceScale } from "../../src/lib/internal/model";
 import {
   computeFootprintDecorationSignature,
+  computeVolumeProfileDecorationSignature,
   drawPrimaryFootprintBars,
   drawPrimaryVolumeProfile,
 } from "../../src/lib/internal/views/chart-pane-decoration-render";
@@ -157,5 +158,98 @@ describe("Slice F Volume Profile & Footprint Canvas Renderers", () => {
     const sig2 = computeFootprintDecorationSignature(doubledBalanced);
     expect(sig1).not.toBe("");
     expect(sig2).not.toBe(sig1);
+  });
+
+  it("N-18 (G2-P2-A): distinguishes sub-0.01 CFFEX Treasury price ticks and delta zero-crossings in Footprint signature", () => {
+    const base: PhaseOneMarketChartFootprintBar[] = [
+      {
+        time: 1_700_000_360,
+        totalVolume: 100,
+        delta: -0.01,
+        cumDelta: -0.01,
+        pocPrice: 101.200,
+        buyImbalanceCount: 0,
+        sellImbalanceCount: 0,
+        levels: [
+          { price: 101.200, bidVolume: 50.005, askVolume: 49.995, delta: -0.01, isPoc: true },
+        ],
+      },
+    ];
+    const shiftedHalfCent: PhaseOneMarketChartFootprintBar[] = [
+      {
+        ...base[0]!,
+        pocPrice: 101.205,
+        levels: [
+          { price: 101.205, bidVolume: 50.005, askVolume: 49.995, delta: -0.01, isPoc: true },
+        ],
+      },
+    ];
+    const shiftedTwoMills: PhaseOneMarketChartFootprintBar[] = [
+      {
+        ...base[0]!,
+        pocPrice: 101.202,
+        levels: [
+          { price: 101.202, bidVolume: 50.005, askVolume: 49.995, delta: -0.01, isPoc: true },
+        ],
+      },
+    ];
+    const flippedDeltaSign: PhaseOneMarketChartFootprintBar[] = [
+      {
+        ...base[0]!,
+        delta: 0.01,
+        cumDelta: 0.01,
+        levels: [
+          { price: 101.200, bidVolume: 49.995, askVolume: 50.005, delta: 0.01, isPoc: true },
+        ],
+      },
+    ];
+
+    const sigBase = computeFootprintDecorationSignature(base);
+    expect(computeFootprintDecorationSignature(shiftedHalfCent)).not.toBe(sigBase);
+    expect(computeFootprintDecorationSignature(shiftedTwoMills)).not.toBe(sigBase);
+    expect(computeFootprintDecorationSignature(flippedDeltaSign)).not.toBe(sigBase);
+  });
+
+  it("N-18 (G2-P2-B): invalidates Volume Profile signature on bin price bounds, maxWidthRatio, and color changes", () => {
+    const base: PhaseOneMarketChartVolumeProfile = {
+      id: "vp-1",
+      side: "right",
+      maxWidthRatio: 0.22,
+      pocPrice: 3520,
+      vahPrice: 3540,
+      valPrice: 3500,
+      totalVolume: 1000,
+      buyColor: "#22c55e",
+      sellColor: "#ef4444",
+      pocColor: "#f59e0b",
+      valueAreaColor: "#3b82f6",
+      basisLabel: "K线近似",
+      bins: [
+        { priceLow: 3500, priceHigh: 3520, priceMid: 3510, buyVolume: 300, sellVolume: 200, totalVolume: 500, inValueArea: true },
+        { priceLow: 3520, priceHigh: 3540, priceMid: 3530, buyVolume: 250, sellVolume: 250, totalVolume: 500, isPoc: true, inValueArea: true },
+      ],
+    };
+    const shiftedBinBounds: PhaseOneMarketChartVolumeProfile = {
+      ...base,
+      bins: [
+        { ...base.bins[0]!, priceLow: 3500, priceHigh: 3515, priceMid: 3507.5 },
+        { ...base.bins[1]!, priceLow: 3515, priceHigh: 3540, priceMid: 3527.5 },
+      ],
+    };
+    const changedColors: PhaseOneMarketChartVolumeProfile = {
+      ...base,
+      pocColor: "#eab308",
+    };
+    const changedWidth: PhaseOneMarketChartVolumeProfile = {
+      ...base,
+      maxWidthRatio: 0.35,
+    };
+
+    const sigBase = computeVolumeProfileDecorationSignature(base);
+    expect(sigBase).not.toBe("");
+    expect(computeVolumeProfileDecorationSignature(null)).toBe("");
+    expect(computeVolumeProfileDecorationSignature(shiftedBinBounds)).not.toBe(sigBase);
+    expect(computeVolumeProfileDecorationSignature(changedColors)).not.toBe(sigBase);
+    expect(computeVolumeProfileDecorationSignature(changedWidth)).not.toBe(sigBase);
   });
 });

@@ -893,11 +893,64 @@ export function drawPrimaryFootprintBars(
   context.restore();
 }
 
+const HASH_F64_BUF = new ArrayBuffer(8);
+const HASH_F64_VIEW = new Float64Array(HASH_F64_BUF);
+const HASH_U32_VIEW = new Uint32Array(HASH_F64_BUF);
+
+function fnvMixF64(hash: number, value: number): number {
+  HASH_F64_VIEW[0] = value === 0 ? 0 : value;
+  let h = Math.imul(hash ^ HASH_U32_VIEW[0]!, 16777619) >>> 0;
+  h = Math.imul(h ^ HASH_U32_VIEW[1]!, 16777619) >>> 0;
+  return h;
+}
+
 /**
- * Computes a complete FNV-1a decoration signature for Footprint clusters (N-18).
- * Includes bar totalVolume, delta, pocPrice, imbalance counts, AND per-level
- * price / bidVolume / askVolume / imbalance / isPoc so live forming-bar mid-range
- * volume updates always invalidate Canvas cache even when delta and flags stay unchanged.
+ * Computes a complete IEEE-754 FNV-1a decoration signature for Volume Profile overlays (N-18).
+ * Includes profile metadata/colors, bin price bounds (`priceLow`/`priceHigh`/`priceMid`),
+ * buy/sell/total volumes, and POC/Value-Area flags so sub-cent price ticks, bin rescaling,
+ * and theme/color updates always invalidate the Canvas cache.
+ */
+export function computeVolumeProfileDecorationSignature(
+  volumeProfile: PhaseOneVolumeProfile | null | undefined,
+): string {
+  if (!volumeProfile) {
+    return "";
+  }
+  let vpHash = 2166136261;
+  vpHash = fnvMixF64(vpHash, volumeProfile.pocPrice);
+  vpHash = fnvMixF64(vpHash, volumeProfile.vahPrice);
+  vpHash = fnvMixF64(vpHash, volumeProfile.valPrice);
+  vpHash = fnvMixF64(vpHash, volumeProfile.totalVolume);
+  vpHash = fnvMixF64(vpHash, volumeProfile.maxWidthRatio ?? 0.22);
+  for (const bin of volumeProfile.bins) {
+    vpHash = fnvMixF64(vpHash, bin.priceLow);
+    vpHash = fnvMixF64(vpHash, bin.priceHigh);
+    vpHash = fnvMixF64(vpHash, bin.priceMid);
+    vpHash = fnvMixF64(vpHash, bin.buyVolume);
+    vpHash = fnvMixF64(vpHash, bin.sellVolume);
+    vpHash = fnvMixF64(vpHash, bin.totalVolume);
+    vpHash = Math.imul(vpHash ^ ((bin.isPoc ? 2 : 0) | (bin.inValueArea ? 1 : 0)), 16777619) >>> 0;
+  }
+  return [
+    volumeProfile.id,
+    volumeProfile.label ?? "",
+    volumeProfile.bins.length,
+    volumeProfile.side ?? "right",
+    volumeProfile.basisLabel ?? "",
+    volumeProfile.buyColor ?? "",
+    volumeProfile.sellColor ?? "",
+    volumeProfile.pocColor ?? "",
+    volumeProfile.valueAreaColor ?? "",
+    vpHash,
+  ].join(":");
+}
+
+/**
+ * Computes a complete IEEE-754 FNV-1a decoration signature for Footprint clusters (N-18).
+ * Hashes raw float64 bits for bar totalVolume, delta, cumDelta, pocPrice, imbalance counts,
+ * AND per-level price / bidVolume / askVolume / delta / imbalance / isPoc so sub-0.01 ticks
+ * (e.g. CFFEX Treasury 0.005/0.002), delta zero-crossings (-0.01 -> +0.01), and live
+ * forming-bar volume updates always invalidate the Canvas cache.
  */
 export function computeFootprintDecorationSignature(
   footprintBars: readonly PhaseOneFootprintBar[],
@@ -907,18 +960,20 @@ export function computeFootprintDecorationSignature(
   }
   let fpHash = 2166136261;
   for (const bar of footprintBars) {
-    fpHash = Math.imul(fpHash ^ bar.time, 16777619) >>> 0;
-    fpHash = Math.imul(fpHash ^ Math.round(bar.totalVolume * 10), 16777619) >>> 0;
-    fpHash = Math.imul(fpHash ^ Math.round(bar.delta * 10), 16777619) >>> 0;
-    fpHash = Math.imul(fpHash ^ Math.round(bar.pocPrice * 100), 16777619) >>> 0;
+    fpHash = fnvMixF64(fpHash, bar.time);
+    fpHash = fnvMixF64(fpHash, bar.totalVolume);
+    fpHash = fnvMixF64(fpHash, bar.delta);
+    fpHash = fnvMixF64(fpHash, bar.cumDelta);
+    fpHash = fnvMixF64(fpHash, bar.pocPrice);
     fpHash = Math.imul(fpHash ^ ((bar.buyImbalanceCount << 8) ^ bar.sellImbalanceCount), 16777619) >>> 0;
     fpHash = Math.imul(fpHash ^ bar.levels.length, 16777619) >>> 0;
     for (const lvl of bar.levels) {
       const imbCode = lvl.imbalance === "buy" ? 1 : lvl.imbalance === "sell" ? 2 : 0;
       const pocBit = lvl.isPoc ? 4 : 0;
-      fpHash = Math.imul(fpHash ^ Math.round(lvl.price * 100), 16777619) >>> 0;
-      fpHash = Math.imul(fpHash ^ Math.round(lvl.bidVolume * 10), 16777619) >>> 0;
-      fpHash = Math.imul(fpHash ^ Math.round(lvl.askVolume * 10), 16777619) >>> 0;
+      fpHash = fnvMixF64(fpHash, lvl.price);
+      fpHash = fnvMixF64(fpHash, lvl.bidVolume);
+      fpHash = fnvMixF64(fpHash, lvl.askVolume);
+      fpHash = fnvMixF64(fpHash, lvl.delta);
       fpHash = Math.imul(fpHash ^ (imbCode | pocBit), 16777619) >>> 0;
     }
   }

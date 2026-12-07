@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveAxisLogicalIndexForTime } from "../../src/lib/internal/views/chart-drawing-geometry";
 import {
   evaluateMarketChartDrawingPriceAtTime,
   resolveDrawingLogicalIndexForTime,
@@ -83,5 +84,15 @@ describe("evaluateMarketChartDrawingPriceAtTime (logical-index Canvas parity)", 
       endPrice: 120,
     };
     expect(evaluateMarketChartDrawingPriceAtTime(ray, syntheticAxis, 1901, 4)).toBeCloseTo(140, 6);
+  });
+
+  it("N-19: Canvas and public logical-index resolvers agree identically across gaps and future anchors", () => {
+    const times = [1000, 1300, 1600, 1900, 2200, 67_000, 67_300, 67_600];
+    const axisBars = times.map((time, index) => ({ time, index }));
+    for (const probe of [700, 1000, 1450, 2200, 67_000, 67_600, 68_500, 70_000]) {
+      expect(resolveDrawingLogicalIndexForTime(probe, times)).toBe(
+        resolveAxisLogicalIndexForTime(probe, axisBars),
+      );
+    }
   });
 });

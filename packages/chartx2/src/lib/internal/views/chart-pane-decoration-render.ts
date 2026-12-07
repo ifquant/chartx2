@@ -892,3 +892,35 @@ export function drawPrimaryFootprintBars(
 
   context.restore();
 }
+
+/**
+ * Computes a complete FNV-1a decoration signature for Footprint clusters (N-18).
+ * Includes bar totalVolume, delta, pocPrice, imbalance counts, AND per-level
+ * price / bidVolume / askVolume / imbalance / isPoc so live forming-bar mid-range
+ * volume updates always invalidate Canvas cache even when delta and flags stay unchanged.
+ */
+export function computeFootprintDecorationSignature(
+  footprintBars: readonly PhaseOneFootprintBar[],
+): string {
+  if (footprintBars.length === 0) {
+    return "";
+  }
+  let fpHash = 2166136261;
+  for (const bar of footprintBars) {
+    fpHash = Math.imul(fpHash ^ bar.time, 16777619) >>> 0;
+    fpHash = Math.imul(fpHash ^ Math.round(bar.totalVolume * 10), 16777619) >>> 0;
+    fpHash = Math.imul(fpHash ^ Math.round(bar.delta * 10), 16777619) >>> 0;
+    fpHash = Math.imul(fpHash ^ Math.round(bar.pocPrice * 100), 16777619) >>> 0;
+    fpHash = Math.imul(fpHash ^ ((bar.buyImbalanceCount << 8) ^ bar.sellImbalanceCount), 16777619) >>> 0;
+    fpHash = Math.imul(fpHash ^ bar.levels.length, 16777619) >>> 0;
+    for (const lvl of bar.levels) {
+      const imbCode = lvl.imbalance === "buy" ? 1 : lvl.imbalance === "sell" ? 2 : 0;
+      const pocBit = lvl.isPoc ? 4 : 0;
+      fpHash = Math.imul(fpHash ^ Math.round(lvl.price * 100), 16777619) >>> 0;
+      fpHash = Math.imul(fpHash ^ Math.round(lvl.bidVolume * 10), 16777619) >>> 0;
+      fpHash = Math.imul(fpHash ^ Math.round(lvl.askVolume * 10), 16777619) >>> 0;
+      fpHash = Math.imul(fpHash ^ (imbCode | pocBit), 16777619) >>> 0;
+    }
+  }
+  return `${footprintBars.length}:${footprintBars[0]?.time}:${footprintBars.at(-1)?.time}:${fpHash}`;
+}

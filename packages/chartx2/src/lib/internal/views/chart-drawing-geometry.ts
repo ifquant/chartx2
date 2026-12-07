@@ -5,62 +5,79 @@ type AxisBar = {
   index: number;
 };
 
-export function resolveAxisLogicalIndexForTime(
+export function resolveLogicalIndexFromSortedAxis(
   time: number,
-  axisBars: readonly AxisBar[],
+  length: number,
+  getTimeAt: (pos: number) => number,
+  getIndexAt: (pos: number) => number,
 ): number | null {
-  const n = axisBars.length;
-  if (n === 0 || !Number.isFinite(time)) {
+  if (length === 0 || !Number.isFinite(time)) {
     return null;
   }
-  if (n === 1) {
-    return axisBars[0]!.index;
+  if (length === 1) {
+    return getIndexAt(0);
   }
-  const first = axisBars[0]!;
-  const last = axisBars[n - 1]!;
-  if (time <= first.time) {
-    if (time === first.time) {
-      return first.index;
+  const firstTime = getTimeAt(0);
+  const firstIndex = getIndexAt(0);
+  const lastTime = getTimeAt(length - 1);
+  const lastIndex = getIndexAt(length - 1);
+  if (time <= firstTime) {
+    if (time === firstTime) {
+      return firstIndex;
     }
-    const step = Math.max(1, axisBars[1]!.time - first.time);
-    const indexStep = axisBars[1]!.index - first.index || 1;
-    return first.index + ((time - first.time) / step) * indexStep;
+    const step = Math.max(1, getTimeAt(1) - firstTime);
+    const indexStep = getIndexAt(1) - firstIndex || 1;
+    return firstIndex + ((time - firstTime) / step) * indexStep;
   }
-  if (time >= last.time) {
-    if (time === last.time) {
-      return last.index;
+  if (time >= lastTime) {
+    if (time === lastTime) {
+      return lastIndex;
     }
     // Median of up to last 16 positive deltas prevents overnight gaps from skewing extrapolation.
     const deltas: number[] = [];
-    const startIdx = Math.max(1, n - 16);
-    for (let i = startIdx; i < n; i += 1) {
-      const d = axisBars[i]!.time - axisBars[i - 1]!.time;
+    const startIdx = Math.max(1, length - 16);
+    for (let i = startIdx; i < length; i += 1) {
+      const d = getTimeAt(i) - getTimeAt(i - 1);
       if (d > 0) {
         deltas.push(d);
       }
     }
     deltas.sort((a, b) => a - b);
     const step = deltas.length > 0 ? deltas[deltas.length >>> 1]! : 60;
-    return last.index + (time - last.time) / Math.max(1, step);
+    return lastIndex + (time - lastTime) / Math.max(1, step);
   }
 
   let lo = 0;
-  let hi = n - 1;
+  let hi = length - 1;
   while (lo + 1 < hi) {
     const mid = (lo + hi) >>> 1;
-    if (axisBars[mid]!.time <= time) {
+    if (getTimeAt(mid) <= time) {
       lo = mid;
     } else {
       hi = mid;
     }
   }
-  const previous = axisBars[lo]!;
-  const next = axisBars[hi]!;
-  if (next.time <= previous.time) {
-    return previous.index;
+  const prevTime = getTimeAt(lo);
+  const nextTime = getTimeAt(hi);
+  const prevIndex = getIndexAt(lo);
+  const nextIndex = getIndexAt(hi);
+  if (nextTime <= prevTime) {
+    return prevIndex;
   }
-  const ratio = (time - previous.time) / (next.time - previous.time);
-  return previous.index + (next.index - previous.index) * ratio;
+  const ratio = (time - prevTime) / (nextTime - prevTime);
+  return prevIndex + (nextIndex - prevIndex) * ratio;
+}
+
+export function resolveAxisLogicalIndexForTime(
+  time: number,
+  axisBars: readonly AxisBar[],
+): number | null {
+  return resolveLogicalIndexFromSortedAxis(
+    time,
+    axisBars.length,
+    (pos) => axisBars[pos]!.time,
+    (pos) => axisBars[pos]!.index,
+  );
 }
 
 export function resolveDrawingTimeCoordinate(

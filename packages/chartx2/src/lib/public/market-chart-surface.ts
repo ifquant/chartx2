@@ -25,6 +25,7 @@ import type {
   PhaseOneMarketChartDataIdentityV1,
   PhaseOneMarketChartMountLifecycleReceiptV1,
 } from "./market-chart-lifecycle";
+import { resolveLogicalIndexFromSortedAxis } from "../internal/views/chart-drawing-geometry";
 
 export type PhaseOneMarketChartMarkerActivationInputKind = "pointer" | "keyboard";
 
@@ -489,50 +490,12 @@ export function resolveDrawingLogicalIndexForTime(
   timeSec: number,
   axisTimesSec: readonly number[],
 ): number | null {
-  const n = axisTimesSec.length;
-  if (n === 0 || !Number.isFinite(timeSec)) {
-    return null;
-  }
-  if (n === 1) {
-    return 0;
-  }
-  const first = axisTimesSec[0]!;
-  const last = axisTimesSec[n - 1]!;
-  if (timeSec <= first) {
-    if (timeSec === first) return 0;
-    const step = Math.max(1, axisTimesSec[1]! - first);
-    return (timeSec - first) / step;
-  }
-  if (timeSec >= last) {
-    if (timeSec === last) return n - 1;
-    // Estimate nominal bar step using median of up to last 16 positive deltas so overnight gaps do not skew extrapolation.
-    const deltas: number[] = [];
-    const startIdx = Math.max(1, n - 16);
-    for (let i = startIdx; i < n; i += 1) {
-      const d = axisTimesSec[i]! - axisTimesSec[i - 1]!;
-      if (d > 0) deltas.push(d);
-    }
-    deltas.sort((a, b) => a - b);
-    const step = deltas.length > 0 ? deltas[deltas.length >>> 1]! : 60;
-    return n - 1 + (timeSec - last) / Math.max(1, step);
-  }
-  // Binary search bracketing pair: axisTimesSec[lo] <= timeSec <= axisTimesSec[lo + 1]
-  let lo = 0;
-  let hi = n - 1;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (axisTimesSec[mid]! <= timeSec) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-  const t0 = axisTimesSec[lo]!;
-  const t1 = axisTimesSec[hi]!;
-  if (t1 <= t0) {
-    return lo;
-  }
-  return lo + (timeSec - t0) / (t1 - t0);
+  return resolveLogicalIndexFromSortedAxis(
+    timeSec,
+    axisTimesSec.length,
+    (pos) => axisTimesSec[pos]!,
+    (pos) => pos,
+  );
 }
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { PriceRangeImpl, PriceScale } from "../../src/lib/internal/model";
 import {
+  computeFootprintDecorationSignature,
   drawPrimaryFootprintBars,
   drawPrimaryVolumeProfile,
 } from "../../src/lib/internal/views/chart-pane-decoration-render";
@@ -122,5 +123,39 @@ describe("Slice F Volume Profile & Footprint Canvas Renderers", () => {
     });
     expect(narrow.calls.filter((c) => c.op === "fillText").length).toBe(0);
     expect(narrow.calls.filter((c) => c.op === "fillRect").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("N-18: invalidates Footprint signature when forming-bar mid-range volumes grow with delta=0 and identical flags", () => {
+    const initial: PhaseOneMarketChartFootprintBar[] = [
+      {
+        time: 1_700_000_300,
+        totalVolume: 200,
+        delta: 0,
+        cumDelta: 0,
+        pocPrice: 3520,
+        buyImbalanceCount: 0,
+        sellImbalanceCount: 0,
+        levels: [
+          { price: 3510, bidVolume: 25, askVolume: 25, delta: 0 },
+          { price: 3520, bidVolume: 50, askVolume: 50, delta: 0, isPoc: true },
+          { price: 3530, bidVolume: 25, askVolume: 25, delta: 0 },
+        ],
+      },
+    ];
+    const doubledBalanced: PhaseOneMarketChartFootprintBar[] = [
+      {
+        ...initial[0]!,
+        totalVolume: 400,
+        levels: [
+          { price: 3510, bidVolume: 50, askVolume: 50, delta: 0 },
+          { price: 3520, bidVolume: 100, askVolume: 100, delta: 0, isPoc: true },
+          { price: 3530, bidVolume: 50, askVolume: 50, delta: 0 },
+        ],
+      },
+    ];
+    const sig1 = computeFootprintDecorationSignature(initial);
+    const sig2 = computeFootprintDecorationSignature(doubledBalanced);
+    expect(sig1).not.toBe("");
+    expect(sig2).not.toBe(sig1);
   });
 });

@@ -29,6 +29,7 @@ type PrimarySeriesState<Options = unknown> = {
   inputData: readonly unknown[];
   data: readonly unknown[];
   priceLines: Map<string, unknown>;
+  precomputedData?: boolean;
 };
 
 type PrimarySeriesApiDeps = {
@@ -111,7 +112,16 @@ function createPrimaryCandlestickSeriesApi(
       if (options.wickColor !== undefined) {
         seriesOptions.wickColor = options.wickColor;
       }
+      let shouldRebuild = false;
+      if (options.precomputedData !== undefined && state.precomputedData !== options.precomputedData) {
+        state.precomputedData = options.precomputedData;
+        seriesOptions.precomputedData = options.precomputedData;
+        shouldRebuild = true;
+      }
       if (state.role === "main-series" && deps.applyMainSeriesTypeSpecificOptions(state, options)) {
+        shouldRebuild = true;
+      }
+      if (state.role === "main-series" && shouldRebuild) {
         deps.rebuildMainSource(state);
       }
       deps.render();
@@ -167,7 +177,16 @@ function createPrimaryLineSeriesApi(
       if (options.kagiYinLineWidth !== undefined) {
         seriesOptions.kagiYinLineWidth = Math.max(1, options.kagiYinLineWidth);
       }
+      let shouldRebuild = false;
+      if (options.precomputedData !== undefined && state.precomputedData !== options.precomputedData) {
+        state.precomputedData = options.precomputedData;
+        seriesOptions.precomputedData = options.precomputedData;
+        shouldRebuild = true;
+      }
       if (state.role === "main-series" && deps.applyMainSeriesTypeSpecificOptions(state, options)) {
+        shouldRebuild = true;
+      }
+      if (state.role === "main-series" && shouldRebuild) {
         deps.rebuildMainSource(state);
       }
       deps.render();

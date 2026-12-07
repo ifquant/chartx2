@@ -19,6 +19,7 @@ type HistogramLikeDataPoint = {
 
 type MainSeriesBuilderSource = Parameters<typeof applyMainSeriesBuilder>[2] & {
   builder: Parameters<typeof applyMainSeriesBuilder>[0];
+  precomputedData?: boolean;
 };
 
 export type HistogramVisual = {
@@ -26,11 +27,18 @@ export type HistogramVisual = {
   isUp: boolean;
 };
 
-export function normalizeLineData(data: readonly LineDataPoint[]): readonly OhlcDataPoint<number>[] {
+export function normalizeLineData(
+  data: readonly (LineDataPoint | OhlcDataPoint<number>)[],
+): readonly OhlcDataPoint<number>[] {
   return data.map(normalizeLineBar);
 }
 
-export function normalizeLineBar(bar: LineDataPoint): OhlcDataPoint<number> {
+export function normalizeLineBar(
+  bar: LineDataPoint | OhlcDataPoint<number>,
+): OhlcDataPoint<number> {
+  if ("open" in bar && "high" in bar && "low" in bar && "close" in bar) {
+    return bar;
+  }
   return {
     time: bar.time,
     open: bar.value,
@@ -83,6 +91,9 @@ export function applyMainSeriesBuilderData(
   data: readonly OhlcDataPoint<number>[],
   source: MainSeriesBuilderSource,
 ): readonly OhlcDataPoint<number>[] {
+  if (source.precomputedData) {
+    return data;
+  }
   return applyMainSeriesBuilder(source.builder, data, {
     lineBreakOptions: source.lineBreakOptions,
     renkoOptions: source.renkoOptions,

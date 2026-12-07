@@ -341,6 +341,8 @@ export type PhaseOneCandlestickSeriesOptions = PhaseOneSeriesFormatterOptions & 
   pointFigureReversalBoxes?: number;
   pointFigureAtrLength?: number;
   pointFigurePercentageValue?: number;
+  /** When true, host already transformed bars (e.g. canonical Rust Renko/Range/HA/LineBreak/P&F) and chartx2 renders them directly without re-transforming. */
+  precomputedData?: boolean;
 };
 
 export type PhaseOneBarSeriesOptions = PhaseOneSeriesFormatterOptions & {
@@ -362,6 +364,8 @@ export type PhaseOneLineSeriesOptions = PhaseOneSeriesFormatterOptions & {
   kagiReversalScale?: number;
   kagiAtrLength?: number;
   kagiPercentageValue?: number;
+  /** When true, host already transformed bars (e.g. canonical Rust Kagi) and chartx2 renders them directly without re-transforming. */
+  precomputedData?: boolean;
 };
 
 export type PhaseOneCompareSeriesOptions = {

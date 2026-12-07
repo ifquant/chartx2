@@ -44,15 +44,15 @@ type ChartSeriesKind = "candlestick" | "line" | "area" | "baseline" | "bar" | "h
 
 type DefaultCandlestickOptions = Omit<
   Required<PhaseOneCandlestickSeriesOptions>,
-  "rangeSize" | "rangeSizeMode"
+  "rangeSize" | "rangeSizeMode" | "precomputedData"
 > &
-  Pick<PhaseOneCandlestickSeriesOptions, "rangeSize" | "rangeSizeMode">;
+  Pick<PhaseOneCandlestickSeriesOptions, "rangeSize" | "rangeSizeMode" | "precomputedData">;
 
 type DefaultLineOptions = Omit<
   Required<PhaseOneLineSeriesOptions>,
-  "plotStyle" | "lineStyle"
+  "plotStyle" | "lineStyle" | "precomputedData"
 > &
-  Pick<PhaseOneLineSeriesOptions, "plotStyle" | "lineStyle">;
+  Pick<PhaseOneLineSeriesOptions, "plotStyle" | "lineStyle" | "precomputedData">;
 
 type MainSeriesSourceState = {
   options:

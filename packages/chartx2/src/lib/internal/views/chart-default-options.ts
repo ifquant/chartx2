@@ -165,6 +165,7 @@ export function createDefaultCandlestickOptions(): Required<PhaseOneCandlestickS
     pointFigureReversalBoxes: 3,
     pointFigureAtrLength: 14,
     pointFigurePercentageValue: 1,
+    precomputedData: false,
   };
 }
 
@@ -194,6 +195,7 @@ export function createDefaultLineOptions(): Required<PhaseOneLineSeriesOptions> 
     kagiReversalScale: 1,
     kagiAtrLength: 14,
     kagiPercentageValue: 1,
+    precomputedData: false,
   };
 }
 

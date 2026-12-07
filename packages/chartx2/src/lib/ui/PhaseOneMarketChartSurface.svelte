@@ -1215,14 +1215,16 @@
       return;
     }
     const opts = model.chartTypeOptions;
-    const sig = opts ? JSON.stringify(opts) : "";
+    const precomputed = Boolean(model.precomputedMainSeries);
+    const sig = `${precomputed ? "pre" : "raw"}|${opts ? JSON.stringify(opts) : ""}`;
     if (sig === lastAppliedChartTypeOptionsSignature) {
       return;
     }
     lastAppliedChartTypeOptionsSignature = sig;
-    if (opts !== undefined) {
-      candleSeries.applyOptions(opts as never);
-    }
+    candleSeries.applyOptions({
+      ...(opts ?? {}),
+      precomputedData: precomputed,
+    } as never);
   }
 
   function applyModelScaleProps(): void {
@@ -1704,6 +1706,7 @@
     }
     const nextBars = model.bars;
     const isLineSeries = isLineLikeChartType(lastAppliedChartType);
+    const keepFullOhlcForPrecomputed = Boolean(model.precomputedMainSeries) && lastAppliedChartType === "kagi";
     if (lastAppliedChartType === "baseline" && nextBars.length > 0) {
       const baseAnchor = nextBars[0]!.close;
       candleSeries.applyOptions({ baseValue: baseAnchor } as never);
@@ -1711,13 +1714,13 @@
     const didTailUpdateBars = !chartTypeSwitched && canTailUpdateSeries(lastAppliedBars, nextBars);
     if (didTailUpdateBars) {
       const tail = nextBars[nextBars.length - 1]!;
-      if (isLineSeries) {
+      if (isLineSeries && !keepFullOhlcForPrecomputed) {
         (candleSeries as PhaseOneLineSeriesApi).update({ time: tail.time, value: tail.close });
       } else {
         (candleSeries as PhaseOneCandlestickSeriesApi).update(tail);
       }
     } else if (lastAppliedBars !== nextBars || chartTypeSwitched) {
-      if (isLineSeries) {
+      if (isLineSeries && !keepFullOhlcForPrecomputed) {
         (candleSeries as PhaseOneLineSeriesApi).setData(
           nextBars.map((bar) => ({ time: bar.time, value: bar.close })),
         );

@@ -236,6 +236,8 @@ export interface PhaseOneMarketChartSurfaceModel {
   displayMode?: PhaseOneMarketChartDisplayMode;
   chartType?: PhaseOneMainChartType;
   chartTypeOptions?: PhaseOneMainChartTypeOptions;
+  /** When true, `bars` already contain host-precomputed transformed bars (e.g. canonical Rust Renko/Range/HA/Kagi/LineBreak/P&F) and chartx2 renders them verbatim without re-transforming. */
+  precomputedMainSeries?: boolean;
   bars: readonly PhaseOneCandlestickData[];
   intradayTimeshare?: PhaseOneIntradayTimeshareModel;
   volume?: readonly PhaseOneVolumeData[];

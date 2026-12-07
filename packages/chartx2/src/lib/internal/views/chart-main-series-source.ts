@@ -46,6 +46,7 @@ export function createMainSeriesSourceState<
     kind: params.kind,
     role: "main-series" as const,
     ...chartTypeDescriptor,
+    precomputedData: false,
     inputData: [] as Data[],
     lineBreakOptions: {
       lineCount: params.defaults.lineBreakOptions.lineCount,

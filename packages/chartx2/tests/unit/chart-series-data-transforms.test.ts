@@ -81,6 +81,36 @@ describe("chart series data transforms", () => {
         percentageValue: 1,
       },
     })).toEqual(data);
+
+    // Host-precomputed non-time bars (e.g. canonical Rust Renko/Kagi) bypass built-in TS transform verbatim.
+    const precomputedBricks = [
+      { time: 100, open: 3500, high: 3510, low: 3500, close: 3510 },
+      { time: 200, open: 3510, high: 3520, low: 3510, close: 3520 },
+    ];
+    expect(applyMainSeriesBuilderData(precomputedBricks, {
+      builder: "renko",
+      precomputedData: true,
+      lineBreakOptions: { lineCount: 3 },
+      renkoOptions: { boxSize: 50, boxSizeMode: "fixed" },
+      pointFigureOptions: {
+        boxSize: 1,
+        boxSizeMode: "fixed",
+        boxSizeScale: 1,
+        reversalBoxes: 3,
+        atrLength: 14,
+        percentageValue: 1,
+      },
+      kagiOptions: {
+        reversalMode: "fixed",
+        reversalSize: 1,
+        reversalScale: 1,
+        atrLength: 14,
+        percentageValue: 1,
+      },
+    })).toBe(precomputedBricks);
+
+    // Precomputed OHLC points supplied to line-based Kagi preserve full OHLC geometry.
+    expect(normalizeLineBar(precomputedBricks[0]!)).toBe(precomputedBricks[0]);
   });
 
   it("builds histogram visuals from explicit colors and inferred direction", () => {

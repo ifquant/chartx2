@@ -90,6 +90,26 @@ export function drawPaneCrosshair(
   context.restore();
 }
 
+export function drawPaneVerticalCrosshair(
+  context: CanvasRenderingContext2D,
+  paneHeight: number,
+  x: number,
+  options: { lineColor: string },
+): void {
+  if (!Number.isFinite(x) || paneHeight <= 0) {
+    return;
+  }
+  context.save();
+  context.strokeStyle = options.lineColor;
+  context.lineWidth = 1;
+  context.setLineDash([4, 4]);
+  context.beginPath();
+  context.moveTo(Math.round(x) + 0.5, 0);
+  context.lineTo(Math.round(x) + 0.5, paneHeight);
+  context.stroke();
+  context.restore();
+}
+
 export function drawPaneLegend(
   context: CanvasRenderingContext2D,
   entries: readonly PhaseOneReadoutSeriesDetail[],

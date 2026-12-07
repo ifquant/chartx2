@@ -54,6 +54,8 @@ type DrawingCommandOwner = {
 
 export function createChartInteractionShellOwner<Readout>(deps: {
   defaultLayout: LayoutGeometry;
+  getLayoutGeometry?: () => LayoutGeometry;
+  getPriceAxisPosition?: () => "left" | "right";
   paneGap: number;
   paneDividerHitSlop: number;
   barSpacingBounds: {
@@ -69,6 +71,16 @@ export function createChartInteractionShellOwner<Readout>(deps: {
   setBarSpacing(value: number): void;
   getRightOffset(): number;
   setRightOffset(value: number): void;
+  getPrimaryPriceRange?: () => { minValue: number; maxValue: number } | null;
+  hasManualPrimaryPriceRange?: () => boolean;
+  setPrimaryPriceRangeOverride?: (range: { minValue: number; maxValue: number } | null) => void;
+  isPrimaryPriceScaleInverted?: () => boolean;
+  isPrimaryPriceScaleLogarithmic?: () => boolean;
+  resetPriceScaleAuto?: () => void;
+  resetChartView?: () => void;
+  toggleLogScale?: () => void;
+  togglePercentageScale?: () => void;
+  toggleInvertScale?: () => void;
   viewState: InteractionViewState;
   drawingInteractionOwner: DrawingInteractionOwner;
   paneOwner: PaneResizeOwner;
@@ -83,6 +95,8 @@ export function createChartInteractionShellOwner<Readout>(deps: {
 }) {
   const interactionHandlers = createChartInteractionOwner({
     defaultLayout: deps.defaultLayout,
+    getLayoutGeometry: deps.getLayoutGeometry,
+    getPriceAxisPosition: deps.getPriceAxisPosition,
     paneGap: deps.paneGap,
     paneDividerHitSlop: deps.paneDividerHitSlop,
     barSpacingBounds: deps.barSpacingBounds,
@@ -94,6 +108,16 @@ export function createChartInteractionShellOwner<Readout>(deps: {
     setBarSpacing: deps.setBarSpacing,
     getRightOffset: deps.getRightOffset,
     setRightOffset: deps.setRightOffset,
+    getPrimaryPriceRange: deps.getPrimaryPriceRange,
+    hasManualPrimaryPriceRange: deps.hasManualPrimaryPriceRange,
+    setPrimaryPriceRangeOverride: deps.setPrimaryPriceRangeOverride,
+    isPrimaryPriceScaleInverted: deps.isPrimaryPriceScaleInverted,
+    isPrimaryPriceScaleLogarithmic: deps.isPrimaryPriceScaleLogarithmic,
+    resetPriceScaleAuto: deps.resetPriceScaleAuto,
+    resetChartView: deps.resetChartView,
+    toggleLogScale: deps.toggleLogScale,
+    togglePercentageScale: deps.togglePercentageScale,
+    toggleInvertScale: deps.toggleInvertScale,
     viewState: deps.viewState,
     drawingInteractionOwner: deps.drawingInteractionOwner,
     paneOwner: deps.paneOwner,
@@ -122,6 +146,7 @@ export function createChartInteractionShellOwner<Readout>(deps: {
       handlePointerLeave: interactionHandlers.handlePointerLeave as EventListener,
       handleWheel: interactionHandlers.handleWheel as EventListener,
       handleClick: interactionHandlers.handleClick as EventListener,
+      handleDoubleClick: interactionHandlers.handleDoubleClick as EventListener,
       handleKeyDown: interactionHandlers.handleKeyDown as EventListener,
     },
     clearInteractionState: () => {

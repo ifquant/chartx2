@@ -85,6 +85,26 @@ export function createDefaultLayoutOptions(): Required<NonNullable<PhaseOneChart
   };
 }
 
+export type RequiredDisplayOptions = {
+  showSessionBreaks: boolean;
+  showLastPriceLine: boolean;
+  showCountdown: boolean;
+  timeframeSeconds: number | null;
+  sessionBreakColor: string;
+  countdownText: string | null;
+};
+
+export function createDefaultDisplayOptions(): RequiredDisplayOptions {
+  return {
+    showSessionBreaks: false,
+    showLastPriceLine: true,
+    showCountdown: false,
+    timeframeSeconds: null,
+    sessionBreakColor: "rgba(127, 135, 153, 0.28)",
+    countdownText: null,
+  };
+}
+
 export function createDefaultCrosshairOptions(): Required<NonNullable<PhaseOneChartOptions["crosshair"]>> {
   return {
     lineColor: CROSSHAIR_COLOR,

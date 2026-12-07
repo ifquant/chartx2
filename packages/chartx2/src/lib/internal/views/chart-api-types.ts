@@ -11,6 +11,7 @@ import type {
   PhaseOneTradeLocationRequest,
   PhaseOneTradeLocationState,
   PhaseOneTradeOverlayOptions,
+  PriceScaleMode,
   VersionedChartTemplateInput,
 } from "../model";
 import { createChartTemplate, normalizeChartTemplate } from "./chart-template";
@@ -217,6 +218,14 @@ export type PhaseOneChartOptions = {
       close?: boolean;
     };
   };
+  display?: {
+    showSessionBreaks?: boolean;
+    showLastPriceLine?: boolean;
+    showCountdown?: boolean;
+    timeframeSeconds?: number | null;
+    sessionBreakColor?: string;
+    countdownText?: string | null;
+  };
 };
 
 export type PhaseOneSeriesValueFormatter = (value: number) => string;
@@ -418,6 +427,7 @@ export type PhaseOneTimeScaleApi = {
   getVisibleLogicalRange(): { from: number; to: number } | null;
   setVisibleLogicalRange(range: { from: number; to: number }): void;
   focusTime(request: PhaseOneTimeFocusRequest): PhaseOneTimeFocusResult;
+  resetView?(): void;
   applyOptions(options: {
     barSpacing?: number;
     rightOffset?: number;
@@ -425,12 +435,29 @@ export type PhaseOneTimeScaleApi = {
   }): void;
 };
 
+export type PhaseOnePriceScaleMode = PriceScaleMode;
+
+export type PhaseOnePriceScaleState = Readonly<{
+  mode: PhaseOnePriceScaleMode;
+  invertScale: boolean;
+  autoScale: boolean;
+  scaleSeriesOnly: boolean;
+}>;
+
+export type PhaseOnePriceScaleChangeHandler = (state: PhaseOnePriceScaleState) => void;
+
 export type PhaseOnePriceScaleApi = {
   getVisibleRange(): { minValue: number; maxValue: number } | null;
   setVisibleRange(range: { minValue: number; maxValue: number } | null): void;
+  getOptions?(): PhaseOnePriceScaleState;
+  subscribeChange?(handler: PhaseOnePriceScaleChangeHandler): void;
+  unsubscribeChange?(handler: PhaseOnePriceScaleChangeHandler): void;
   applyOptions(options: {
     priceFormatter?: ((value: number) => string) | null;
     scaleSeriesOnly?: boolean;
+    mode?: PhaseOnePriceScaleMode;
+    invertScale?: boolean;
+    autoScale?: boolean;
   }): void;
 };
 

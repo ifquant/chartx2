@@ -15,6 +15,8 @@ import type {
   PhaseOnePaneResizeEvent,
   PhaseOnePaneResizeHandler,
   PhaseOnePaneState,
+  PhaseOnePriceScaleChangeHandler,
+  PhaseOnePriceScaleState,
   PhaseOneReadoutDetail,
   PhaseOneSelectedDrawing,
 } from "./chart-api-types";
@@ -27,6 +29,7 @@ export function createChartHandlerRegistry() {
   const paneEventHandlers = new Set<PhaseOnePaneEventHandler>();
   const chartTypeChangeHandlers = new Set<PhaseOneChartTypeChangeHandler>();
   const markerGeometryHandlers = new Set<PhaseOneMarkerGeometryHandler>();
+  const priceScaleChangeHandlers = new Set<PhaseOnePriceScaleChangeHandler>();
   const paneResizeHandlers = new Map<string, Set<PhaseOnePaneResizeHandler>>();
 
   return {
@@ -68,6 +71,15 @@ export function createChartHandlerRegistry() {
     },
     emitMarkerGeometry(snapshot: PhaseOneMarkerGeometrySnapshot): void {
       for (const handler of markerGeometryHandlers) handler(snapshot);
+    },
+    subscribePriceScaleChange(handler: PhaseOnePriceScaleChangeHandler): void {
+      subscribePublicHandler(priceScaleChangeHandlers, handler);
+    },
+    unsubscribePriceScaleChange(handler: PhaseOnePriceScaleChangeHandler): void {
+      unsubscribePublicHandler(priceScaleChangeHandlers, handler);
+    },
+    emitPriceScaleChange(state: PhaseOnePriceScaleState): void {
+      for (const handler of priceScaleChangeHandlers) handler(state);
     },
     subscribePaneResize(
       paneId: string,
@@ -149,6 +161,7 @@ export function createChartHandlerRegistry() {
       paneEventHandlers.clear();
       chartTypeChangeHandlers.clear();
       markerGeometryHandlers.clear();
+      priceScaleChangeHandlers.clear();
       paneResizeHandlers.clear();
     },
   };

@@ -10,8 +10,12 @@
     type PhaseOneHistogramSeriesApi,
     type PhaseOneHorizontalLineDrawingApi,
     type PhaseOneLineSeriesApi,
+    type PhaseOneMainChartType,
+    type PhaseOneMainSeriesApi,
     type PhaseOneMarkerGeometrySnapshot,
     type PhaseOnePriceLineApi,
+    type PhaseOnePriceScaleMode,
+    type PhaseOnePriceScaleState,
     type PhaseOneTrendLineDrawingApi,
     type PhaseOneVolumeData,
     type PhaseOneVolumeSeriesApi,
@@ -21,6 +25,7 @@
     formatTimeAxisLabel,
     formatVolumeAxisLabel,
   } from "../internal/views/chart-axis-format";
+  import { formatBarCountdown } from "../internal/views/chart-axis-tags";
   import {
     consumePhaseOneMarketChartTimeFocusCommand,
     mintPhaseOneMarketChartMountLifecycleReceipt,
@@ -34,6 +39,7 @@
   import {
     normalizePhaseOneMarketChartSurfaceLayout,
     resolvePhaseOneMarketChartActiveDataLength,
+    resolvePhaseOneMarketChartChartType,
     resolvePhaseOneMarketChartDisplayMode,
     resolvePhaseOneMarketChartDrawings,
     resolvePhaseOneMarketChartIndicatorPanes,
@@ -43,6 +49,9 @@
     resolvePhaseOneMarketChartSurfaceMarkers,
     resolvePhaseOneMarketChartVirtualRange,
     type PhaseOneMarketChartClickEvent,
+    type PhaseOneMarketChartPriceActionEvent,
+    type PhaseOneMarketChartPriceActionKind,
+    type PhaseOneMarketChartPriceScaleState,
     type PhaseOneMarketChartSurfaceChrome,
     type PhaseOneMarketChartSurfaceDensity,
     type PhaseOneMarketChartSurfaceModel,
@@ -96,6 +105,12 @@
     onTimeFocusCompletion?: (completion: PhaseOneMarketChartTimeFocusCompletionV1) => void;
     onMarkerActivate?: (event: PhaseOneMarketChartMarkerActivationEventV1) => void;
     onChartClick?: (event: PhaseOneMarketChartClickEvent) => void;
+    onPriceAction?: (event: PhaseOneMarketChartPriceActionEvent) => void;
+    onPriceScaleStateChange?: (state: PhaseOneMarketChartPriceScaleState) => void;
+    onDisplayOptionToggle?: (option: "sessionBreaks" | "countdown", value: boolean) => void;
+    showPriceAxisQuickControls?: boolean;
+    showPriceAxisPlusButton?: boolean;
+    enableContextMenu?: boolean;
     readoutActions?: Snippet;
     rightDock?: Snippet;
     theme?: ChartxVisualTheme;
@@ -120,6 +135,12 @@
     onTimeFocusCompletion,
     onMarkerActivate,
     onChartClick,
+    onPriceAction,
+    onPriceScaleStateChange,
+    onDisplayOptionToggle,
+    showPriceAxisQuickControls = true,
+    showPriceAxisPlusButton = true,
+    enableContextMenu = true,
     readoutActions,
     rightDock,
     theme,
@@ -131,7 +152,7 @@
   let canvasHost = $state<HTMLDivElement | undefined>(undefined);
   let canvas = $state<HTMLCanvasElement | undefined>(undefined);
   let chart: PhaseOneChartApi | null = null;
-  let candleSeries: PhaseOneCandlestickSeriesApi | null = null;
+  let candleSeries: PhaseOneMainSeriesApi | null = null;
   let overlaySeries = $state<PhaseOneLineSeriesApi[]>([]);
   let timesharePriceSeries: PhaseOneLineSeriesApi | null = null;
   let timeshareAverageSeries: PhaseOneLineSeriesApi | null = null;
@@ -147,11 +168,13 @@
   const explicitThemeStyle = $derived(theme === undefined ? "" : serializeChartxVisualThemeStyle(theme));
   let appliedThemeRevision: ChartxThemeRevision | undefined;
   let lastDisplayMode: ReturnType<typeof resolvePhaseOneMarketChartDisplayMode> | null = null;
+  let lastAppliedChartType: PhaseOneMainChartType = "candlestick";
   let lastTimeshareBaselineMode: boolean | null = null;
   let lastVolumeMode: boolean | null = null;
   let lastOverlaySignature: string | null = null;
   let lastIndicatorSignature: string | null = null;
   let lastAutoRangeModelKey: string | null = null;
+  let lastRebuildSeriesKey: string | null = null;
   let lastVirtualRangeSignature: string | null = null;
   let virtualRangeMonitorFrame: number | null = null;
   let virtualRangeMonitorRemaining = 0;
@@ -171,9 +194,210 @@
   let lastAppliedPriceFormatter: ((value: number) => string) | null | undefined = undefined;
   let lastAppliedVisiblePriceRangeKey: string | null = null;
   let lastAppliedTimeFormatter: ((time: number) => string) | null | undefined = undefined;
+  let lastAppliedDisplaySignature: string | null = null;
+  let lastCountdownSent: string | null = null;
+  let lastAppliedPropScaleMode: PhaseOnePriceScaleMode | undefined = undefined;
+  let lastAppliedPropInvertScale: boolean | undefined = undefined;
+  let priceScaleState = $state<PhaseOnePriceScaleState>({
+    mode: "normal",
+    invertScale: false,
+    autoScale: true,
+    scaleSeriesOnly: false,
+  });
+  let localSessionBreaksOverride = $state<boolean | null>(null);
+  let localCountdownOverride = $state<boolean | null>(null);
+  let lastHoverPrice = $state<{
+    price: number;
+    formattedPrice: string;
+    time: number | null;
+    paneIndex: number | null;
+    plotY: number;
+  } | null>(null);
+  let plusMenuOpen = $state(false);
+  let plusMenuFrozenPrice = $state<{
+    price: number;
+    formattedPrice: string;
+    time: number | null;
+    paneIndex: number | null;
+    topPx: number;
+  } | null>(null);
+  let contextMenu = $state<{
+    open: boolean;
+    x: number;
+    y: number;
+    price: number | null;
+    formattedPrice: string;
+    time: number | null;
+    paneIndex: number | null;
+  }>({
+    open: false,
+    x: 0,
+    y: 0,
+    price: null,
+    formattedPrice: "--",
+    time: null,
+    paneIndex: null,
+  });
   let activeKeyboardMarkerId = $state<string | null>(null);
   let pointerCycle: MarkerPointerCycle | null = null;
   let markerPointerDown: Readonly<{ markerId: string; pointerId: number; x: number; y: number }> | null = null;
+
+  const effectiveSessionBreaks = $derived(localSessionBreaksOverride ?? (model.showSessionBreaks ?? false));
+  const effectiveCountdown = $derived(localCountdownOverride ?? (model.showCountdown ?? false));
+  const effectiveLastPriceLine = $derived(model.showLastPriceLine ?? true);
+
+  function isLineLikeChartType(chartType: PhaseOneMainChartType): boolean {
+    return (
+      chartType === "line"
+      || chartType === "line-markers"
+      || chartType === "stepline"
+      || chartType === "kagi"
+      || chartType === "area"
+      || chartType === "baseline"
+      || chartType === "histogram"
+    );
+  }
+
+  function formatDisplayPrice(value: number): string {
+    return formatPriceAxisLabel(value, model.priceFormatter ?? null);
+  }
+
+  function closeFloatingMenus(): void {
+    if (plusMenuOpen) {
+      plusMenuOpen = false;
+      plusMenuFrozenPrice = null;
+    }
+    if (contextMenu.open) {
+      contextMenu = { ...contextMenu, open: false };
+    }
+  }
+
+  function emitPriceAction(
+    kind: PhaseOneMarketChartPriceActionKind,
+    target: { price: number; formattedPrice: string; time: number | null; paneIndex: number | null },
+  ): void {
+    closeFloatingMenus();
+    if (kind === "copy-price") {
+      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        void navigator.clipboard.writeText(target.formattedPrice).catch(() => {});
+      }
+    }
+    onPriceAction?.(
+      Object.freeze({
+        kind,
+        price: target.price,
+        formattedPrice: target.formattedPrice,
+        time: target.time,
+        paneIndex: target.paneIndex,
+      }),
+    );
+  }
+
+  function setChartPriceScaleMode(nextMode: PhaseOnePriceScaleMode): void {
+    if (chart === null) return;
+    const current = chart.priceScale().getOptions?.()?.mode ?? priceScaleState.mode;
+    const resolved: PhaseOnePriceScaleMode = current === nextMode ? "normal" : nextMode;
+    chart.priceScale().applyOptions({ mode: resolved });
+  }
+
+  function toggleAutoScale(): void {
+    if (chart === null) return;
+    const currentAuto = chart.priceScale().getOptions?.()?.autoScale ?? priceScaleState.autoScale;
+    chart.priceScale().applyOptions({ autoScale: !currentAuto });
+  }
+
+  function toggleInvertScale(): void {
+    if (chart === null) return;
+    const currentInv = chart.priceScale().getOptions?.()?.invertScale ?? priceScaleState.invertScale;
+    chart.priceScale().applyOptions({ invertScale: !currentInv });
+  }
+
+  function resetChartViewport(): void {
+    if (chart === null) return;
+    closeFloatingMenus();
+    chart.timeScale().resetView?.();
+    const len = activeDataLength;
+    if (len > 0) {
+      const lastLogical = len - 1;
+      const visibleBars = resolvePhaseOneMarketChartDisplayMode(model) === "intraday-timeshare"
+        ? Math.max(42, Math.min(240, len))
+        : Math.max(42, Math.min(84, len));
+      setVisibleLogicalRange({
+        from: Math.max(-0.5, lastLogical - visibleBars + 1 - 0.5),
+        to: lastLogical + 6.5,
+      });
+    }
+    chart.priceScale().applyOptions({ autoScale: true });
+  }
+
+  function toggleSessionBreaks(): void {
+    const next = !effectiveSessionBreaks;
+    if (onDisplayOptionToggle) {
+      onDisplayOptionToggle("sessionBreaks", next);
+    } else {
+      localSessionBreaksOverride = next;
+    }
+  }
+
+  function toggleCountdown(): void {
+    const next = !effectiveCountdown;
+    if (onDisplayOptionToggle) {
+      onDisplayOptionToggle("countdown", next);
+    } else {
+      localCountdownOverride = next;
+    }
+  }
+
+  function handleCanvasHostContextMenu(event: MouseEvent): void {
+    if (!enableContextMenu || activeDataLength === 0 || canvasHost === undefined) {
+      return;
+    }
+    event.preventDefault();
+    plusMenuOpen = false;
+    plusMenuFrozenPrice = null;
+    const rect = canvasHost.getBoundingClientRect();
+    const rawX = event.clientX - rect.left;
+    const rawY = event.clientY - rect.top;
+    const menuWidth = 224;
+    const menuHeight = 310;
+    const x = Math.max(6, Math.min(rawX, Math.max(6, rect.width - menuWidth - 6)));
+    const y = Math.max(6, Math.min(rawY, Math.max(6, rect.height - menuHeight - 6)));
+    const price = lastHoverPrice?.price ?? model.bars.at(-1)?.close ?? model.intradayTimeshare?.points.at(-1)?.price ?? null;
+    contextMenu = {
+      open: true,
+      x,
+      y,
+      price,
+      formattedPrice: price === null ? "--" : formatDisplayPrice(price),
+      time: lastHoverPrice?.time ?? null,
+      paneIndex: lastHoverPrice?.paneIndex ?? 0,
+    };
+  }
+
+  function handlePlusButtonClick(event: MouseEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (lastHoverPrice === null) {
+      return;
+    }
+    contextMenu = { ...contextMenu, open: false };
+    if (plusMenuOpen) {
+      plusMenuOpen = false;
+      plusMenuFrozenPrice = null;
+      return;
+    }
+    const hostHeight = canvasHost?.clientHeight ?? 320;
+    const topInset = model.chartOptions?.layout?.plotInsets?.top ?? 12;
+    const topPx = Math.max(8, Math.min(lastHoverPrice.plotY + topInset - 14, Math.max(8, hostHeight - 136)));
+    plusMenuFrozenPrice = {
+      price: lastHoverPrice.price,
+      formattedPrice: lastHoverPrice.formattedPrice,
+      time: lastHoverPrice.time,
+      paneIndex: lastHoverPrice.paneIndex,
+      topPx,
+    };
+    plusMenuOpen = true;
+  }
 
   type ReadoutState = {
     time: string;
@@ -305,6 +529,10 @@
     lastAppliedPriceFormatter = undefined;
     lastAppliedVisiblePriceRangeKey = null;
     lastAppliedTimeFormatter = undefined;
+    lastAppliedDisplaySignature = null;
+    lastCountdownSent = null;
+    lastAppliedPropScaleMode = undefined;
+    lastAppliedPropInvertScale = undefined;
   }
 
   function clearActiveDrawings(): void {
@@ -365,7 +593,7 @@
     activePriceLineHandles = [];
   }
 
-  function syncPriceLines(target: PhaseOneCandlestickSeriesApi | PhaseOneLineSeriesApi | null): void {
+  function syncPriceLines(target: PhaseOneMainSeriesApi | PhaseOneLineSeriesApi | null): void {
     const lines = resolvePhaseOneMarketChartPriceLines(model);
     const signature = lines
       .map((line) => `${line.id}:${line.price}:${line.title ?? ""}:${line.color ?? ""}:${line.lineWidth ?? ""}:${line.kind ?? ""}`)
@@ -541,9 +769,59 @@
     });
   }
 
+  function applyModelDisplayOptions(): void {
+    if (chart === null) {
+      return;
+    }
+    const lastBar = model.bars.at(-1);
+    const computedCountdown = effectiveCountdown && lastBar !== undefined
+      ? formatBarCountdown(lastBar.time, model.timeframeSeconds ?? null)
+      : null;
+    const sig = [
+      effectiveSessionBreaks ? "1" : "0",
+      effectiveLastPriceLine ? "1" : "0",
+      effectiveCountdown ? "1" : "0",
+      model.timeframeSeconds ?? "null",
+      computedCountdown ?? "",
+    ].join("|");
+    if (sig === lastAppliedDisplaySignature) {
+      return;
+    }
+    lastAppliedDisplaySignature = sig;
+    lastCountdownSent = computedCountdown;
+    chart.applyOptions({
+      display: {
+        showSessionBreaks: effectiveSessionBreaks,
+        showLastPriceLine: effectiveLastPriceLine,
+        showCountdown: effectiveCountdown,
+        timeframeSeconds: model.timeframeSeconds ?? null,
+        countdownText: computedCountdown,
+      },
+    });
+  }
+
+  function applyModelScaleProps(): void {
+    if (chart === null) {
+      return;
+    }
+    const patch: { mode?: PhaseOnePriceScaleMode; invertScale?: boolean } = {};
+    if (model.priceScaleMode !== undefined && model.priceScaleMode !== lastAppliedPropScaleMode) {
+      lastAppliedPropScaleMode = model.priceScaleMode;
+      patch.mode = model.priceScaleMode;
+    }
+    if (model.invertScale !== undefined && model.invertScale !== lastAppliedPropInvertScale) {
+      lastAppliedPropInvertScale = model.invertScale;
+      patch.invertScale = model.invertScale;
+    }
+    if (patch.mode !== undefined || patch.invertScale !== undefined) {
+      chart.priceScale().applyOptions(patch);
+    }
+  }
+
   function applyModelPriceScale(): void {
     applyModelPriceFormatter();
     applyModelPriceRange();
+    applyModelScaleProps();
   }
 
   function resolveModelRangeKey(): string {
@@ -659,6 +937,7 @@
   }
 
   function handleCanvasHostPointerDown(): void {
+    closeFloatingMenus();
     canvasHost?.focus({ preventScroll: true });
     startVirtualRangeMonitor();
   }
@@ -667,28 +946,32 @@
     if (model.virtualRange?.enabled !== true) {
       return;
     }
-    event.preventDefault();
-    // The chart canvas owns its normal wheel zoom. Virtual-range mode replaces
-    // that behavior, so capture the event before it reaches the canvas instead
-    // of applying a second viewport transform during bubbling.
-    event.stopPropagation();
-    const range = chart?.timeScale().getVisibleLogicalRange();
-    if (range === undefined || range === null) {
-      return;
-    }
-    const width = Math.max(1, range.to - range.from + 1);
-    if (event.ctrlKey || event.metaKey || event.altKey) {
-      zoomLogicalRange(event.deltaY <= 0 ? "in" : "out");
+    // Horizontal trackpad scroll pans the viewport; vertical wheel zooms naturally via chart canvas.
+    const isHorizontalPan = Math.abs(event.deltaX) > Math.abs(event.deltaY) && Math.abs(event.deltaX) > 0;
+    if (isHorizontalPan) {
+      event.preventDefault();
+      event.stopPropagation();
+      const range = chart?.timeScale().getVisibleLogicalRange();
+      if (range === undefined || range === null) {
+        return;
+      }
+      const width = Math.max(1, range.to - range.from + 1);
+      const deltaBars = Math.sign(event.deltaX) * Math.max(1, Math.round(width * 0.08));
+      panLogicalRange(deltaBars);
       startVirtualRangeMonitor(10);
       return;
     }
-    const rawDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-    const deltaBars = Math.sign(rawDelta) * Math.max(1, Math.round(width * 0.08));
-    panLogicalRange(deltaBars);
+    // Let the chart canvas perform cursor-anchored zoom, then monitor virtual-range edges.
     startVirtualRangeMonitor(10);
   }
 
   function handleCanvasHostKeydown(event: KeyboardEvent): void {
+    const hasFloatingMenu = contextMenu.open || plusMenuOpen;
+    if (event.key === "Escape" && hasFloatingMenu) {
+      event.preventDefault();
+      closeFloatingMenus();
+      return;
+    }
     if (event.key === "Tab" && !event.shiftKey && keyboardMarkers.length > 0) {
       event.preventDefault();
       focusMarker(activeKeyboardMarkerId ?? keyboardMarkers[0]!.markerId);
@@ -737,7 +1020,21 @@
       if (markerTooltip !== null) {
         markerTooltip = null;
       }
+      if (!plusMenuOpen) {
+        lastHoverPrice = null;
+      }
       return;
+    }
+    if (event.point !== null && event.price !== null && Number.isFinite(event.price) && event.paneIndex === 0) {
+      lastHoverPrice = {
+        price: event.price,
+        formattedPrice: formatDisplayPrice(event.price),
+        time: event.time,
+        paneIndex: event.paneIndex,
+        plotY: event.point.y,
+      };
+    } else if (!plusMenuOpen) {
+      lastHoverPrice = null;
     }
     const avgPt = event.time === null
       ? undefined
@@ -949,17 +1246,46 @@
     if (candleSeries === null) {
       return;
     }
+    const requestedChartType = resolvePhaseOneMarketChartChartType(model);
+    let chartTypeSwitched = false;
+    if (lastAppliedChartType !== requestedChartType) {
+      const wasLineLike = isLineLikeChartType(lastAppliedChartType);
+      candleSeries = chart.setChartType(requestedChartType);
+      lastAppliedChartType = requestedChartType;
+      chartTypeSwitched = true;
+      lastMainSeriesTitle = "";
+      if (wasLineLike && !isLineLikeChartType(requestedChartType)) {
+        // Reload full OHLC bars when transitioning from single-value line back to OHLC candles/bars.
+        lastAppliedBars = null;
+      }
+    }
     const nextTitle = `${model.symbol} ${model.timeframeLabel}`.trim();
     if (nextTitle !== lastMainSeriesTitle) {
       lastMainSeriesTitle = nextTitle;
-      candleSeries.applyOptions({ title: nextTitle });
+      candleSeries.applyOptions({ title: nextTitle } as never);
     }
     const nextBars = model.bars;
-    const didTailUpdateBars = canTailUpdateSeries(lastAppliedBars, nextBars);
+    const isLineSeries = isLineLikeChartType(lastAppliedChartType);
+    if (lastAppliedChartType === "baseline" && nextBars.length > 0) {
+      const baseAnchor = nextBars[0]!.close;
+      candleSeries.applyOptions({ baseValue: baseAnchor } as never);
+    }
+    const didTailUpdateBars = !chartTypeSwitched && canTailUpdateSeries(lastAppliedBars, nextBars);
     if (didTailUpdateBars) {
-      candleSeries.update(nextBars[nextBars.length - 1]!);
-    } else if (lastAppliedBars !== nextBars) {
-      candleSeries.setData(nextBars);
+      const tail = nextBars[nextBars.length - 1]!;
+      if (isLineSeries) {
+        (candleSeries as PhaseOneLineSeriesApi).update({ time: tail.time, value: tail.close });
+      } else {
+        (candleSeries as PhaseOneCandlestickSeriesApi).update(tail);
+      }
+    } else if (lastAppliedBars !== nextBars || chartTypeSwitched) {
+      if (isLineSeries) {
+        (candleSeries as PhaseOneLineSeriesApi).setData(
+          nextBars.map((bar) => ({ time: bar.time, value: bar.close })),
+        );
+      } else {
+        (candleSeries as PhaseOneCandlestickSeriesApi).setData(nextBars);
+      }
     }
     lastAppliedBars = nextBars;
 
@@ -1042,14 +1368,31 @@
       return;
     }
 
+    const nextSeriesKey = resolveModelRangeKey();
+    const shouldPreserveViewport = chart !== null && lastRebuildSeriesKey === nextSeriesKey;
+    const preservedLogicalRange = shouldPreserveViewport
+      ? chart?.timeScale().getVisibleLogicalRange() ?? null
+      : null;
+    const preservedScaleOpts = shouldPreserveViewport
+      ? chart?.priceScale().getOptions?.() ?? null
+      : null;
+    const preservedManualPriceRange = shouldPreserveViewport && preservedScaleOpts?.autoScale === false
+      ? chart?.priceScale().getVisibleRange() ?? null
+      : null;
+    const preservedPaneHeights = shouldPreserveViewport
+      ? (chart?.panes().map((pane) => pane.getHeight()) ?? [])
+      : [];
+
     // Replacing the chart instance is a lifecycle boundary even when the host
     // data identity is unchanged: the old chart can no longer receive focus.
     invalidateMountLifecycleGeneration();
     destroyChart();
 
     if (resolvePhaseOneMarketChartActiveDataLength(model) === 0) {
+      lastRebuildSeriesKey = null;
       return;
     }
+    lastRebuildSeriesKey = nextSeriesKey;
 
     visualTheme = theme ?? (canvasHost === undefined
       ? DEFAULT_CHARTX_VISUAL_THEME
@@ -1074,8 +1417,10 @@
     });
     applyModelPriceScale();
     applyModelTimeFormatter();
+    applyModelDisplayOptions();
 
     if (resolvePhaseOneMarketChartDisplayMode(model) === "intraday-timeshare") {
+      lastAppliedChartType = "candlestick";
       const points = model.intradayTimeshare?.points ?? [];
       timesharePriceSeries = chart.addLineSeries();
       timesharePriceSeries.applyOptions({
@@ -1108,10 +1453,16 @@
         volumeSeries.applyOptions({ title: "VOL" });
       }
     } else {
+      const requestedChartType = resolvePhaseOneMarketChartChartType(model);
       candleSeries = chart.addCandlestickSeries();
+      lastAppliedChartType = "candlestick";
+      if (requestedChartType !== "candlestick") {
+        candleSeries = chart.setChartType(requestedChartType);
+        lastAppliedChartType = requestedChartType;
+      }
       candleSeries.applyOptions({
         title: `${model.symbol} ${model.timeframeLabel}`.trim(),
-      });
+      } as never);
 
       const nextOverlaySeries: PhaseOneLineSeriesApi[] = [];
       for (const overlayLine of resolvePhaseOneMarketChartOverlayLines(model)) {
@@ -1170,6 +1521,7 @@
       applyReadout(event);
     };
     const handleClick = (event: PhaseOneClickEvent) => {
+      closeFloatingMenus();
       onChartClick?.(
         Object.freeze({
           time: event.time,
@@ -1182,17 +1534,54 @@
     const handleMarkerGeometry = (snapshot: PhaseOneMarkerGeometrySnapshot) => {
       markerGeometrySnapshot = snapshot;
     };
+    const handlePriceScaleChange = (nextState: PhaseOnePriceScaleState) => {
+      priceScaleState = nextState;
+      onPriceScaleStateChange?.(nextState);
+    };
     chart.subscribeCrosshairMove(handleCrosshair);
     chart.subscribeClick(handleClick);
     chart.subscribeMarkerGeometry(handleMarkerGeometry);
+    chart.priceScale().subscribeChange?.(handlePriceScaleChange);
     teardownCrosshair = () => {
       chart?.unsubscribeCrosshairMove(handleCrosshair);
       chart?.unsubscribeClick(handleClick);
       chart?.unsubscribeMarkerGeometry(handleMarkerGeometry);
+      chart?.priceScale().unsubscribeChange?.(handlePriceScaleChange);
       teardownCrosshair = null;
     };
 
     applyChartData();
+    if (shouldPreserveViewport) {
+      if (preservedScaleOpts !== null) {
+        chart.priceScale().applyOptions({
+          mode: model.priceScaleMode ?? preservedScaleOpts.mode,
+          invertScale: model.invertScale ?? preservedScaleOpts.invertScale,
+        });
+      }
+      if (preservedManualPriceRange !== null) {
+        chart.priceScale().setVisibleRange(preservedManualPriceRange);
+      }
+      if (preservedLogicalRange !== null && Number.isFinite(preservedLogicalRange.from) && Number.isFinite(preservedLogicalRange.to) && preservedLogicalRange.to > preservedLogicalRange.from) {
+        try {
+          setVisibleLogicalRange(preservedLogicalRange);
+        } catch {
+          // Ignore if new dataset has zero points.
+        }
+      }
+      const nextPanes = chart.panes();
+      if (nextPanes.length === preservedPaneHeights.length) {
+        for (let i = 1; i < nextPanes.length; i += 1) {
+          const h = preservedPaneHeights[i];
+          if (h !== undefined && Number.isFinite(h) && h > 24) {
+            nextPanes[i]!.setHeight(h);
+          }
+        }
+      }
+    }
+    const currentScale = chart.priceScale().getOptions?.();
+    if (currentScale !== undefined) {
+      priceScaleState = currentScale;
+    }
     resizeChart();
     publishReadyMountLifecycleGeneration();
   }
@@ -1257,8 +1646,43 @@
 
     applyModelPriceScale();
     applyModelTimeFormatter();
+    applyModelDisplayOptions();
     applyChartData();
     if (dataIdentityChanged) publishReadyMountLifecycleGeneration();
+  });
+
+  $effect(() => {
+    void effectiveSessionBreaks;
+    void effectiveLastPriceLine;
+    void effectiveCountdown;
+    void model.timeframeSeconds;
+    if (mounted && chart !== null) {
+      applyModelDisplayOptions();
+    }
+  });
+
+  $effect(() => {
+    if (!effectiveCountdown || !mounted) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (chart === null) return;
+      const lastBar = model.bars.at(-1);
+      if (lastBar === undefined) return;
+      const nextCountdown = formatBarCountdown(lastBar.time, model.timeframeSeconds ?? null);
+      if (nextCountdown !== lastCountdownSent) {
+        lastCountdownSent = nextCountdown;
+        chart.applyOptions({
+          display: {
+            showCountdown: true,
+            countdownText: nextCountdown,
+          },
+        });
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
   });
 
   $effect(() => {
@@ -1353,6 +1777,10 @@
   data-price-line-count={resolvedPriceLines.length}
   data-drawing-count={resolvePhaseOneMarketChartDrawings(model).length}
   data-display-mode={resolvePhaseOneMarketChartDisplayMode(model)}
+  data-chart-type={resolvePhaseOneMarketChartChartType(model)}
+  data-price-scale-mode={priceScaleState.mode}
+  data-price-scale-auto={priceScaleState.autoScale ? "true" : "false"}
+  data-price-scale-inverted={priceScaleState.invertScale ? "true" : "false"}
   data-chartx-theme-revision={visualTheme.revision}
   style={explicitThemeStyle}
 >
@@ -1401,8 +1829,196 @@
         onpointerdown={handleCanvasHostPointerDown}
         onwheelcapture={handleCanvasHostWheel}
         onkeydown={handleCanvasHostKeydown}
+        oncontextmenu={handleCanvasHostContextMenu}
       >
         <canvas bind:this={canvas} aria-label={`${model.symbol} ${model.timeframeLabel} market chart`}></canvas>
+        {#if showPriceAxisPlusButton && onPriceAction && lastHoverPrice !== null}
+          <button
+            type="button"
+            class="price-axis-plus-btn"
+            class:open={plusMenuOpen}
+            data-phase-one-market-chart-plus-btn
+            style={`top: ${Math.max(8, Math.round(lastHoverPrice.plotY + (model.chartOptions?.layout?.plotInsets?.top ?? 12) - 9))}px;`}
+            title={`${visualMessages.addHorizontalLineAt} @ ${lastHoverPrice.formattedPrice}`}
+            aria-label={`${visualMessages.addHorizontalLineAt} ${lastHoverPrice.formattedPrice}`}
+            onpointerdown={(event) => event.stopPropagation()}
+            onclick={handlePlusButtonClick}
+          >+</button>
+        {/if}
+        {#if plusMenuOpen && plusMenuFrozenPrice !== null}
+          <div
+            class="chart-action-menu plus-action-menu"
+            role="menu"
+            tabindex="-1"
+            data-phase-one-market-chart-plus-menu
+            style={`top: ${plusMenuFrozenPrice.topPx}px;`}
+            onpointerdown={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              data-price-action="add-horizontal-line"
+              onclick={() => emitPriceAction("add-horizontal-line", plusMenuFrozenPrice!)}
+            >
+              <span>{visualMessages.addHorizontalLineAt}</span>
+              <span class="menu-price">{plusMenuFrozenPrice.formattedPrice}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-price-action="add-alert"
+              onclick={() => emitPriceAction("add-alert", plusMenuFrozenPrice!)}
+            >
+              <span>{visualMessages.addPriceAlertAt}</span>
+              <span class="menu-price">{plusMenuFrozenPrice.formattedPrice}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-price-action="quick-order"
+              onclick={() => emitPriceAction("quick-order", plusMenuFrozenPrice!)}
+            >
+              <span>{visualMessages.quickOrderAt}</span>
+              <span class="menu-price">{plusMenuFrozenPrice.formattedPrice}</span>
+            </button>
+          </div>
+        {/if}
+        {#if showPriceAxisQuickControls}
+          <div
+            class="price-scale-quick-controls"
+            role="group"
+            aria-label="Price scale controls"
+            data-phase-one-market-chart-scale-controls
+            onpointerdown={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              class:active={priceScaleState.autoScale}
+              data-scale-toggle="auto"
+              title={visualMessages.scaleAutoTitle}
+              onclick={toggleAutoScale}
+            >A</button>
+            <button
+              type="button"
+              class:active={priceScaleState.mode === "logarithmic"}
+              data-scale-toggle="log"
+              title={visualMessages.scaleLogTitle}
+              onclick={() => setChartPriceScaleMode("logarithmic")}
+            >L</button>
+            <button
+              type="button"
+              class:active={priceScaleState.mode === "percentage"}
+              data-scale-toggle="percent"
+              title={visualMessages.scalePercentTitle}
+              onclick={() => setChartPriceScaleMode("percentage")}
+            >%</button>
+          </div>
+        {/if}
+        {#if contextMenu.open}
+          <div
+            class="chart-action-menu chart-context-menu"
+            role="menu"
+            tabindex="-1"
+            data-phase-one-market-chart-context-menu
+            style={`left: ${Math.round(contextMenu.x)}px; top: ${Math.round(contextMenu.y)}px;`}
+            onpointerdown={(event) => event.stopPropagation()}
+          >
+            <button type="button" role="menuitem" data-context-action="reset-view" onclick={resetChartViewport}>
+              <span>{visualMessages.resetChartView}</span>
+              <span class="menu-shortcut">Alt+R</span>
+            </button>
+            {#if contextMenu.price !== null}
+              <button
+                type="button"
+                role="menuitem"
+                data-context-action="copy-price"
+                onclick={() =>
+                  emitPriceAction("copy-price", {
+                    price: contextMenu.price!,
+                    formattedPrice: contextMenu.formattedPrice,
+                    time: contextMenu.time,
+                    paneIndex: contextMenu.paneIndex,
+                  })}
+              >
+                <span>{visualMessages.copyPrice}</span>
+                <span class="menu-price">{contextMenu.formattedPrice}</span>
+              </button>
+              {#if onPriceAction}
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-context-action="add-horizontal-line"
+                  onclick={() =>
+                    emitPriceAction("add-horizontal-line", {
+                      price: contextMenu.price!,
+                      formattedPrice: contextMenu.formattedPrice,
+                      time: contextMenu.time,
+                      paneIndex: contextMenu.paneIndex,
+                    })}
+                >
+                  <span>{visualMessages.addHorizontalLineAt}</span>
+                  <span class="menu-price">{contextMenu.formattedPrice}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-context-action="add-alert"
+                  onclick={() =>
+                    emitPriceAction("add-alert", {
+                      price: contextMenu.price!,
+                      formattedPrice: contextMenu.formattedPrice,
+                      time: contextMenu.time,
+                      paneIndex: contextMenu.paneIndex,
+                    })}
+                >
+                  <span>{visualMessages.addPriceAlertAt}</span>
+                  <span class="menu-price">{contextMenu.formattedPrice}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-context-action="quick-order"
+                  onclick={() =>
+                    emitPriceAction("quick-order", {
+                      price: contextMenu.price!,
+                      formattedPrice: contextMenu.formattedPrice,
+                      time: contextMenu.time,
+                      paneIndex: contextMenu.paneIndex,
+                    })}
+                >
+                  <span>{visualMessages.quickOrderAt}</span>
+                  <span class="menu-price">{contextMenu.formattedPrice}</span>
+                </button>
+              {/if}
+            {/if}
+            <div class="menu-divider"></div>
+            <button type="button" role="menuitem" data-context-action="toggle-auto" onclick={() => { toggleAutoScale(); closeFloatingMenus(); }}>
+              <span>{visualMessages.scaleAutoTitle.split(" ")[0]}</span>
+              <span class="menu-check">{priceScaleState.autoScale ? "✓" : ""}</span>
+            </button>
+            <button type="button" role="menuitem" data-context-action="toggle-log" onclick={() => { setChartPriceScaleMode("logarithmic"); closeFloatingMenus(); }}>
+              <span>{visualMessages.scaleLogTitle.split(" ")[0]}</span>
+              <span class="menu-check">{priceScaleState.mode === "logarithmic" ? "✓" : "Alt+L"}</span>
+            </button>
+            <button type="button" role="menuitem" data-context-action="toggle-percent" onclick={() => { setChartPriceScaleMode("percentage"); closeFloatingMenus(); }}>
+              <span>{visualMessages.scalePercentTitle.split(" ")[0]}</span>
+              <span class="menu-check">{priceScaleState.mode === "percentage" ? "✓" : "Alt+P"}</span>
+            </button>
+            <button type="button" role="menuitem" data-context-action="toggle-invert" onclick={() => { toggleInvertScale(); closeFloatingMenus(); }}>
+              <span>{visualMessages.scaleInvertLabel}</span>
+              <span class="menu-check">{priceScaleState.invertScale ? "✓" : "Alt+I"}</span>
+            </button>
+            <div class="menu-divider"></div>
+            <button type="button" role="menuitem" data-context-action="toggle-session-breaks" onclick={() => { toggleSessionBreaks(); closeFloatingMenus(); }}>
+              <span>{visualMessages.sessionBreaksLabel}</span>
+              <span class="menu-check">{effectiveSessionBreaks ? "✓" : ""}</span>
+            </button>
+            <button type="button" role="menuitem" data-context-action="toggle-countdown" onclick={() => { toggleCountdown(); closeFloatingMenus(); }}>
+              <span>{visualMessages.countdownLabel}</span>
+              <span class="menu-check">{effectiveCountdown ? "✓" : ""}</span>
+            </button>
+          </div>
+        {/if}
         <div
           class="marker-hit-layer"
           data-phase-one-market-marker-layer
@@ -1734,5 +2350,125 @@
     box-shadow: none;
     grid-column: 2;
     grid-row: 1;
+  }
+
+  .price-scale-quick-controls {
+    position: absolute;
+    z-index: 9;
+    right: 3px;
+    bottom: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px;
+    border-radius: 3px;
+    background: var(--chartx-surface-canvas, #fffdf7);
+  }
+
+  .price-scale-quick-controls button {
+    width: 21px;
+    height: 19px;
+    padding: 0;
+    border: 1px solid var(--chartx-border, rgba(16, 16, 16, 0.18));
+    border-radius: 2px;
+    background: transparent;
+    color: var(--chartx-text-muted, #607279);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .price-scale-quick-controls button:hover {
+    color: var(--chartx-text-primary, #101010);
+    border-color: var(--chartx-focus, #2962ff);
+  }
+
+  .price-scale-quick-controls button.active {
+    background: var(--chartx-focus, #2962ff);
+    border-color: var(--chartx-focus, #2962ff);
+    color: var(--chartx-axis-active-text, #ffffff);
+  }
+
+  .price-axis-plus-btn {
+    position: absolute;
+    z-index: 10;
+    right: 76px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--chartx-focus, #2962ff);
+    border-radius: 3px;
+    background: var(--chartx-surface-elevated, #ffffff);
+    color: var(--chartx-focus, #2962ff);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  }
+
+  .price-axis-plus-btn:hover,
+  .price-axis-plus-btn.open {
+    background: var(--chartx-focus, #2962ff);
+    color: var(--chartx-axis-active-text, #ffffff);
+  }
+
+  .chart-action-menu {
+    position: absolute;
+    z-index: 20;
+    min-width: 210px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px;
+    border: 1px solid var(--chartx-border, rgba(16, 16, 16, 0.18));
+    border-radius: 4px;
+    background: var(--chartx-surface-elevated, #ffffff);
+    color: var(--chartx-text-primary, #101010);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    font-size: 11px;
+  }
+
+  .plus-action-menu {
+    right: 98px;
+  }
+
+  .chart-action-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .chart-action-menu button:hover {
+    background: var(--chartx-selection, rgba(41, 98, 255, 0.18));
+  }
+
+  .menu-price,
+  .menu-shortcut,
+  .menu-check {
+    color: var(--chartx-text-muted, #607279);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+  }
+
+  .menu-divider {
+    height: 1px;
+    margin: 3px 4px;
+    background: var(--chartx-border, rgba(16, 16, 16, 0.14));
   }
 </style>

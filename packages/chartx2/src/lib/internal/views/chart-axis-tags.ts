@@ -82,15 +82,16 @@ export function drawPriceAxis(
   const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
   const labels: AxisTag[] = Array.from({ length: tickCount }, (_, index) => {
     const ratio = tickCount === 1 ? 0 : index / (tickCount - 1);
-    const price = range.maxValue() - range.length() * ratio;
+    const tickY = paneHeight * ratio;
+    const price = priceScale.coordinateToPrice(tickY) ?? (range.maxValue() - range.length() * ratio);
     const text =
       axisType === "volume"
         ? formatVolumeAxisLabel(price)
-        : formatPriceAxisLabel(price, formatter);
+        : (priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter));
     return {
       text,
       x: resolvePriceAxisTagX(context, layout, options, text),
-      y: resolvePriceAxisTagY(layout.top + paneTop + paneHeight * ratio, paneLabelTop, paneLabelBottom),
+      y: resolvePriceAxisTagY(layout.top + paneTop + tickY, paneLabelTop, paneLabelBottom),
       maxWidth: resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition),
     };
   });
@@ -105,7 +106,7 @@ export function drawPriceAxis(
       const text =
         axisType === "volume"
           ? formatVolumeAxisLabel(price)
-          : formatPriceAxisLabel(price, formatter);
+          : (priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter));
       drawAxisTag(context, {
         text,
         x: resolvePriceAxisTagX(context, layout, options, text),
@@ -282,7 +283,7 @@ export function drawPriceAxisActiveTag(
   const text =
     axisType === "volume"
       ? formatVolumeAxisLabel(price)
-      : formatPriceAxisLabel(price, formatter);
+      : (priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter));
 
   context.save();
   context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
@@ -295,6 +296,179 @@ export function drawPriceAxisActiveTag(
     active: true,
   }, options);
   context.restore();
+}
+
+export function formatBarCountdown(
+  barTime: number,
+  timeframeSeconds: number | null,
+  nowMs: number = Date.now(),
+): string | null {
+  if (timeframeSeconds === null || !Number.isFinite(timeframeSeconds) || timeframeSeconds <= 0) {
+    return null;
+  }
+  if (!Number.isFinite(barTime) || barTime <= 0) {
+    return null;
+  }
+  const barStartMs = Math.abs(barTime) < 100_000_000_000 ? barTime * 1000 : barTime;
+  const barEndMs = barStartMs + timeframeSeconds * 1000;
+  if (nowMs < barStartMs || nowMs > barEndMs + 5000) {
+    return null;
+  }
+  const remainingSec = Math.max(0, Math.ceil((barEndMs - nowMs) / 1000));
+  const hours = Math.floor(remainingSec / 3600);
+  const minutes = Math.floor((remainingSec % 3600) / 60);
+  const seconds = remainingSec % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  if (hours > 0) {
+    return `${String(hours).padStart(2, "0")}:${mm}:${ss}`;
+  }
+  return `${mm}:${ss}`;
+}
+
+export function drawLastPriceLine(
+  context: CanvasRenderingContext2D,
+  paneWidth: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  price: number,
+  color: string,
+): void {
+  const y = priceScale.priceToCoordinate(price);
+  if (y === null || !Number.isFinite(y) || y < 0 || y > paneHeight) {
+    return;
+  }
+  const snappedY = Math.round(y) + 0.5;
+  context.save();
+  context.strokeStyle = color;
+  context.lineWidth = 1;
+  context.setLineDash([2, 3]);
+  context.beginPath();
+  context.moveTo(0, snappedY);
+  context.lineTo(paneWidth, snappedY);
+  context.stroke();
+  context.restore();
+}
+
+export function drawLastPriceAxisTag(
+  context: CanvasRenderingContext2D,
+  layout: Layout,
+  paneTop: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  price: number,
+  badgeColor: string,
+  textColor: string,
+  options: LayoutOptions,
+  formatter: ((value: number) => string) | null,
+  countdownText: string | null = null,
+): void {
+  const y = priceScale.priceToCoordinate(price);
+  if (y === null || !Number.isFinite(y) || y < 0 || y > paneHeight) {
+    return;
+  }
+  const paneLabelTop = layout.top + paneTop;
+  const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
+  const text = priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter);
+  const tagY = resolvePriceAxisTagY(layout.top + paneTop + y, paneLabelTop, paneLabelBottom);
+  const maxWidth = resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition);
+
+  context.save();
+  context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
+  context.textBaseline = "middle";
+  drawAxisTag(context, {
+    text,
+    x: resolvePriceAxisTagX(context, layout, options, text),
+    y: tagY,
+    maxWidth,
+    backgroundColor: badgeColor,
+    borderColor: badgeColor,
+    textColor,
+  }, options);
+
+  if (countdownText !== null && countdownText.trim() !== "") {
+    const subY = tagY + AXIS_TAG_HEIGHT - 1;
+    if (subY + AXIS_TAG_HEIGHT <= paneLabelTop + paneHeight + 4) {
+      drawAxisTag(context, {
+        text: countdownText,
+        x: resolvePriceAxisTagX(context, layout, options, countdownText),
+        y: subY,
+        maxWidth,
+        backgroundColor: badgeColor,
+        borderColor: badgeColor,
+        textColor,
+      }, options);
+    }
+  }
+  context.restore();
+}
+
+export function resolveSessionBreakIndices(
+  rows: readonly { time: number; index: number }[],
+): readonly number[] {
+  if (rows.length < 2) {
+    return [];
+  }
+  // Estimate median bar interval to distinguish intraday vs daily+ bars.
+  const firstT = normalizeEpochSeconds(rows[0]!.time);
+  const secondT = normalizeEpochSeconds(rows[1]!.time);
+  const isDailyOrHigher = Math.abs(secondT - firstT) >= 86_400;
+  const indices: number[] = [];
+
+  let prevKey = sessionBucketKey(firstT, isDailyOrHigher);
+  for (let i = 1; i < rows.length; i += 1) {
+    const currSec = normalizeEpochSeconds(rows[i]!.time);
+    const currKey = sessionBucketKey(currSec, isDailyOrHigher);
+    if (currKey !== prevKey) {
+      indices.push(rows[i]!.index);
+      prevKey = currKey;
+    }
+  }
+  return indices;
+}
+
+export function drawSessionBreaks(
+  context: CanvasRenderingContext2D,
+  rows: readonly { time: number; index: number }[],
+  timeScale: TimeScale,
+  paneWidth: number,
+  paneHeight: number,
+  color: string,
+): void {
+  const breakIndices = resolveSessionBreakIndices(rows);
+  if (breakIndices.length === 0) {
+    return;
+  }
+  context.save();
+  context.strokeStyle = color;
+  context.lineWidth = 1;
+  context.setLineDash([3, 3]);
+  context.beginPath();
+  for (const index of breakIndices) {
+    const x = Math.round(timeScale.indexToCoordinate(index as never)) + 0.5;
+    if (x < 0 || x > paneWidth) {
+      continue;
+    }
+    context.moveTo(x, 0);
+    context.lineTo(x, paneHeight);
+  }
+  context.stroke();
+  context.restore();
+}
+
+function normalizeEpochSeconds(time: number): number {
+  return Math.abs(time) >= 100_000_000_000 ? Math.floor(time / 1000) : Math.floor(time);
+}
+
+function sessionBucketKey(epochSec: number, isDailyOrHigher: boolean): number {
+  if (isDailyOrHigher) {
+    // UTC+8 calendar month key for daily/weekly charts.
+    const date = new Date((epochSec + 8 * 3600) * 1000);
+    return date.getUTCFullYear() * 12 + date.getUTCMonth();
+  }
+  // China futures trading-day bucket: UTC+8 shifted by +3h so 21:00 night open
+  // starts the next trading day and 00:00..02:30 night tail stays in the same session.
+  return Math.floor((epochSec + 11 * 3600) / 86_400);
 }
 
 export function drawTimeAxisActiveTag(

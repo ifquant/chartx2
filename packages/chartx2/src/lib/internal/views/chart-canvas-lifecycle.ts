@@ -19,6 +19,7 @@ type InteractionHandlerSet = {
   handlePointerLeave: EventListener;
   handleWheel: EventListener;
   handleClick: EventListener;
+  handleDoubleClick?: EventListener;
   handleKeyDown: EventListener;
 };
 
@@ -70,6 +71,7 @@ export function attachChartCanvas<Observer extends ResizeObserverLike>(
     handlePointerLeave: deps.handlers.handlePointerLeave,
     handleWheel: deps.handlers.handleWheel,
     handleClick: deps.handlers.handleClick,
+    handleDoubleClick: deps.handlers.handleDoubleClick,
     handleKeyDown: deps.handlers.handleKeyDown,
   });
   deps.setResizeObserver(resizeObserver);
@@ -101,6 +103,7 @@ export function detachChartCanvas<Observer extends ResizeObserverLike>(
     handlePointerLeave: deps.handlers.handlePointerLeave,
     handleWheel: deps.handlers.handleWheel,
     handleClick: deps.handlers.handleClick,
+    handleDoubleClick: deps.handlers.handleDoubleClick,
     handleKeyDown: deps.handlers.handleKeyDown,
     resetCanvasRef: deps.resetCanvasRef,
     clearInteractionState: deps.clearInteractionState,

@@ -8,13 +8,16 @@ import {
   invalidateMeasuredLayout,
   measureLayoutCached,
   resolveBarSpacing,
+  resolveChartPointerHit,
   resolvePanePoint,
+  type ChartHitRegion,
   type LayoutGeometry,
   type PanePoint,
 } from "./chart-layout-geometry";
 import { createChartPaneLayoutOwner } from "./chart-pane-layout-owner";
 import { handleClickRuntime } from "./chart-canvas-runtime";
 import {
+  handleDoubleClickRuntime,
   handleKeyboardViewportRuntime,
   handlePointerLeaveRuntime,
   handlePointerUpRuntime,
@@ -34,6 +37,8 @@ import type {
 
 export function createChartInteractionHandlers<Readout>(deps: {
   defaultLayout: LayoutGeometry;
+  getLayoutGeometry?: () => LayoutGeometry;
+  getPriceAxisPosition?: () => "left" | "right";
   paneGap: number;
   paneDividerHitSlop: number;
   barSpacingBounds: {
@@ -48,6 +53,16 @@ export function createChartInteractionHandlers<Readout>(deps: {
   setBarSpacing(value: number): void;
   getRightOffset(): number;
   setRightOffset(value: number): void;
+  getPrimaryPriceRange?: () => { minValue: number; maxValue: number } | null;
+  hasManualPrimaryPriceRange?: () => boolean;
+  setPrimaryPriceRangeOverride?: (range: { minValue: number; maxValue: number } | null) => void;
+  isPrimaryPriceScaleInverted?: () => boolean;
+  isPrimaryPriceScaleLogarithmic?: () => boolean;
+  resetPriceScaleAuto?: () => void;
+  resetChartView?: () => void;
+  toggleLogScale?: () => void;
+  togglePercentageScale?: () => void;
+  toggleInvertScale?: () => void;
   getCrosshair(): PanePoint | null;
   setCrosshair(point: PanePoint | null): void;
   getDragState(): DragState | null;
@@ -95,13 +110,31 @@ export function createChartInteractionHandlers<Readout>(deps: {
   handlePointerUp(event: PointerEvent): void;
   handleWheel(event: WheelEvent): void;
   handleClick(event: MouseEvent): void;
+  handleDoubleClick(event: MouseEvent): void;
   handleKeyDown(event: KeyboardEvent): void;
 } {
   const getLayout = (): LayoutGeometry => {
+    const baseLayout = deps.getLayoutGeometry?.() ?? deps.defaultLayout;
     const canvas = deps.getCanvas();
     return canvas === null
-      ? deps.defaultLayout
-      : measureLayoutCached(canvas, deps.defaultLayout, deps.getManualLayout());
+      ? baseLayout
+      : measureLayoutCached(canvas, baseLayout, deps.getManualLayout());
+  };
+
+  const resolveRegion = (
+    event: Pick<MouseEvent, "clientX" | "clientY">,
+    layout: LayoutGeometry,
+  ): ChartHitRegion => {
+    const canvas = deps.getCanvas();
+    if (canvas === null) {
+      return "outside";
+    }
+    return resolveChartPointerHit(
+      canvas,
+      event,
+      layout,
+      deps.getPriceAxisPosition?.() ?? "right",
+    ).region;
   };
 
   const paneLayoutOwner = createChartPaneLayoutOwner({
@@ -170,6 +203,7 @@ export function createChartInteractionHandlers<Readout>(deps: {
         hasDrawingDragState: () => deps.getDrawingDragState() !== null,
         getDrawingDragState: () => deps.getDrawingDragState(),
         resolvePanePoint: resolvePoint,
+        resolveHitRegion: resolveRegion,
         setCrosshair: (point) => {
           deps.setCrosshair(point);
         },
@@ -183,11 +217,19 @@ export function createChartInteractionHandlers<Readout>(deps: {
         getDragState: () => deps.getDragState(),
         getPointCount: () => deps.getPointCount(),
         getBarSpacing: () => deps.getBarSpacing(),
+        setBarSpacing: (value) => {
+          deps.setBarSpacing(value);
+        },
+        clampBarSpacing: (value) =>
+          clamp(value, deps.barSpacingBounds.minBarSpacing, deps.barSpacingBounds.maxBarSpacing),
         resolveBarSpacing: (currentSpacing, paneWidth, pointCount) =>
           resolveBarSpacing(currentSpacing, paneWidth, pointCount, deps.barSpacingBounds),
         setRightOffset: (value) => {
           deps.setRightOffset(value);
         },
+        setPrimaryPriceRangeOverride: deps.setPrimaryPriceRangeOverride
+          ? (range) => deps.setPrimaryPriceRangeOverride!(range)
+          : undefined,
         resolvePaneDivider: (panes, paneFrames, y) =>
           paneLayoutOwner.resolvePaneDivider(
             y,
@@ -243,6 +285,7 @@ export function createChartInteractionHandlers<Readout>(deps: {
         getPaneFrames,
         listPanes: () => deps.listPanes(),
         resolvePanePoint: resolvePoint,
+        resolveHitRegion: resolveRegion,
         resolvePaneDivider: (panes, paneFrames, y) =>
           paneLayoutOwner.resolvePaneDivider(
             y,
@@ -280,6 +323,13 @@ export function createChartInteractionHandlers<Readout>(deps: {
           deps.setDragState(state);
         },
         getRightOffset: () => deps.getRightOffset(),
+        getBarSpacing: () => deps.getBarSpacing(),
+        resolveBarSpacing: (currentSpacing, paneWidth, pointCount) =>
+          resolveBarSpacing(currentSpacing, paneWidth, pointCount, deps.barSpacingBounds),
+        getPrimaryPriceRange: deps.getPrimaryPriceRange,
+        hasManualPrimaryPriceRange: deps.hasManualPrimaryPriceRange,
+        isPrimaryPriceScaleInverted: deps.isPrimaryPriceScaleInverted,
+        isPrimaryPriceScaleLogarithmic: deps.isPrimaryPriceScaleLogarithmic,
         setCursor,
         setPointerCapture: (pointerId) => {
           deps.getCanvas()?.setPointerCapture(pointerId);
@@ -314,17 +364,24 @@ export function createChartInteractionHandlers<Readout>(deps: {
       });
     },
     handleWheel: (event) => {
+      const layout = getLayout();
+      const hitPoint = resolvePoint(event, layout);
       handleWheelZoomRuntime(event.deltaY, {
         hasCanvas: () => deps.getCanvas() !== null,
         getPointCount: () => deps.getPointCount(),
         preventDefault: () => {
           event.preventDefault();
         },
-        getLayout,
+        getLayout: () => layout,
         getBarSpacing: () => deps.getBarSpacing(),
         setBarSpacing: (value) => {
           deps.setBarSpacing(value);
         },
+        getRightOffset: () => deps.getRightOffset(),
+        setRightOffset: (value) => {
+          deps.setRightOffset(value);
+        },
+        anchorPlotX: hitPoint?.x ?? null,
         calculateBaseBarSpacing,
         clampBarSpacing: (value) =>
           clamp(value, deps.barSpacingBounds.minBarSpacing, deps.barSpacingBounds.maxBarSpacing),
@@ -344,6 +401,21 @@ export function createChartInteractionHandlers<Readout>(deps: {
         emitClick: (readout, point) => {
           deps.emitClick(readout, point);
         },
+      });
+    },
+    handleDoubleClick: (event) => {
+      const layout = getLayout();
+      handleDoubleClickRuntime(event, {
+        hasCanvas: () => deps.getCanvas() !== null,
+        getPointCount: () => deps.getPointCount(),
+        resolveHitRegion: (ev) => resolveRegion(ev, layout),
+        resetPriceScaleAuto: () => {
+          deps.resetPriceScaleAuto?.();
+        },
+        resetChartView: () => {
+          deps.resetChartView?.();
+        },
+        render: renderIfAttached,
       });
     },
     handleKeyDown: (event) => {
@@ -371,6 +443,11 @@ export function createChartInteractionHandlers<Readout>(deps: {
         calculateBaseBarSpacing,
         clampBarSpacing: (value) =>
           clamp(value, deps.barSpacingBounds.minBarSpacing, deps.barSpacingBounds.maxBarSpacing),
+        altKey: event.altKey,
+        resetChartView: deps.resetChartView,
+        toggleLogScale: deps.toggleLogScale,
+        togglePercentageScale: deps.togglePercentageScale,
+        toggleInvertScale: deps.toggleInvertScale,
         render: renderIfAttached,
       });
     },

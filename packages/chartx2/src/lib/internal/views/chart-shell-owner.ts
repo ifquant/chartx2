@@ -1,4 +1,5 @@
 import type { PhaseOneChartOptions } from "./chart-api-types";
+import type { RequiredDisplayOptions } from "./chart-default-options";
 import {
   applyChartOptions,
   resizeChart,
@@ -16,6 +17,7 @@ export function createChartShellOwner(deps: {
   layoutOptions: LayoutOptions;
   crosshairOptions: CrosshairOptions;
   drawingOptions: DrawingOptions;
+  displayOptions?: RequiredDisplayOptions;
   setManualLayout(layout: { width: number; height: number }): void;
   clearDrawingSnapGuide(): void;
   clearDrawingSnapGuideTimeOnly(): void;
@@ -36,6 +38,11 @@ export function createChartShellOwner(deps: {
         setDrawingMagnetSource: (key, value) => {
           deps.drawingOptions.magnetSources[key] = value;
         },
+        setDisplayOption: deps.displayOptions
+          ? (key, value) => {
+              (deps.displayOptions as Record<string, unknown>)[key] = value;
+            }
+          : undefined,
         clearDrawingSnapGuide: deps.clearDrawingSnapGuide,
         clearDrawingSnapGuideTimeOnly: deps.clearDrawingSnapGuideTimeOnly,
         render: deps.render,

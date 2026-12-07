@@ -13,7 +13,19 @@ type PaneDividerLike = {
   lowerHeight: number;
 };
 type PanePointLike = { x: number; y: number } | null;
-type DragStateLike = { startClientX: number; startRightOffset: number };
+type HitRegionLike = "plot" | "price-axis" | "time-axis" | "outside";
+type PriceRangeRawLike = { minValue: number; maxValue: number };
+type DragStateLike = {
+  kind?: "plot" | "price-axis" | "time-axis";
+  startClientX: number;
+  startClientY?: number;
+  startRightOffset: number;
+  startBarSpacing?: number;
+  startPriceRange?: PriceRangeRawLike | null;
+  primaryPaneHeight?: number;
+  invertScale?: boolean;
+  logarithmic?: boolean;
+};
 type DrawingDragStateLike = { drawingId: string; handle: "start" | "end" };
 type PaneResizeBlockSnapshotLike = {
   controlledPaneId: string;
@@ -43,8 +55,31 @@ type PaneResizeStateLike = {
   };
 };
 
+function scalePriceRangeAroundCenter(
+  range: PriceRangeRawLike,
+  factor: number,
+  logarithmic: boolean,
+): PriceRangeRawLike {
+  if (logarithmic && range.minValue > 0 && range.maxValue > 0) {
+    const logMin = Math.log10(range.minValue);
+    const logMax = Math.log10(range.maxValue);
+    const logCenter = (logMin + logMax) * 0.5;
+    const logHalf = Math.max(1e-6, (logMax - logMin) * 0.5 * factor);
+    return {
+      minValue: Math.pow(10, logCenter - logHalf),
+      maxValue: Math.pow(10, logCenter + logHalf),
+    };
+  }
+  const center = (range.minValue + range.maxValue) * 0.5;
+  const half = Math.max(1e-9, (range.maxValue - range.minValue) * 0.5 * factor);
+  return {
+    minValue: center - half,
+    maxValue: center + half,
+  };
+}
+
 export function handlePointerDownRuntime(
-  event: { clientX: number; clientY: number; pointerId: number },
+  event: { clientX: number; clientY: number; pointerId: number; button?: number },
   deps: {
     hasCanvas(): boolean;
     getPointCount(): number;
@@ -52,6 +87,7 @@ export function handlePointerDownRuntime(
     getPaneFrames(layout: LayoutLike): readonly PaneFrameLike[];
     listPanes(): readonly PaneSpecLike[];
     resolvePanePoint(event: { clientX: number; clientY: number }, layout: LayoutLike): PanePointLike;
+    resolveHitRegion?: (event: { clientX: number; clientY: number }, layout: LayoutLike) => HitRegionLike;
     resolvePaneDivider(
       panes: readonly PaneSpecLike[],
       paneFrames: readonly PaneFrameLike[],
@@ -76,6 +112,12 @@ export function handlePointerDownRuntime(
     setHoveredDrawingHandle(handle: "start" | "end" | null): void;
     setDragState(state: DragStateLike): void;
     getRightOffset(): number;
+    getBarSpacing?: () => number | null;
+    resolveBarSpacing?: (currentSpacing: number | null, paneWidth: number, pointCount: number) => number;
+    getPrimaryPriceRange?: () => PriceRangeRawLike | null;
+    hasManualPrimaryPriceRange?: () => boolean;
+    isPrimaryPriceScaleInverted?: () => boolean;
+    isPrimaryPriceScaleLogarithmic?: () => boolean;
     setCursor(cursor: string): void;
     setPointerCapture(pointerId: number): void;
     render(): void;
@@ -84,9 +126,57 @@ export function handlePointerDownRuntime(
   if (!deps.hasCanvas() || deps.getPointCount() === 0) {
     return;
   }
+  if (event.button !== undefined && event.button !== 0) {
+    return;
+  }
 
   const layout = deps.getLayout();
   const paneFrames = deps.getPaneFrames(layout);
+  const region = deps.resolveHitRegion?.(event, layout) ?? "plot";
+
+  if (region === "price-axis") {
+    const priceRange = deps.getPrimaryPriceRange?.() ?? null;
+    if (priceRange === null || priceRange.maxValue <= priceRange.minValue) {
+      return;
+    }
+    const primaryHeight = paneFrames.find((pane) => pane.id === "primary")?.height
+      ?? Math.max(1, layout.height - layout.top - layout.bottom);
+    deps.focusCanvas();
+    deps.setDragState({
+      kind: "price-axis",
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startRightOffset: deps.getRightOffset(),
+      startPriceRange: { ...priceRange },
+      primaryPaneHeight: primaryHeight,
+      invertScale: deps.isPrimaryPriceScaleInverted?.() ?? false,
+      logarithmic: deps.isPrimaryPriceScaleLogarithmic?.() ?? false,
+    });
+    deps.setCursor("ns-resize");
+    deps.setPointerCapture(event.pointerId);
+    return;
+  }
+
+  if (region === "time-axis") {
+    const paneWidth = Math.max(1, layout.width - layout.left - layout.right);
+    const pointCount = deps.getPointCount();
+    const startSpacing =
+      deps.resolveBarSpacing?.(deps.getBarSpacing?.() ?? null, paneWidth, pointCount)
+      ?? deps.getBarSpacing?.()
+      ?? 8;
+    deps.focusCanvas();
+    deps.setDragState({
+      kind: "time-axis",
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startRightOffset: deps.getRightOffset(),
+      startBarSpacing: startSpacing,
+    });
+    deps.setCursor("ew-resize");
+    deps.setPointerCapture(event.pointerId);
+    return;
+  }
+
   const point = deps.resolvePanePoint(event, layout);
   const divider = deps.resolvePaneDivider(deps.listPanes(), paneFrames, point?.y ?? null);
 
@@ -122,10 +212,19 @@ export function handlePointerDownRuntime(
     }
   }
 
+  const manualRange = deps.hasManualPrimaryPriceRange?.() ? (deps.getPrimaryPriceRange?.() ?? null) : null;
+  const primaryHeight = paneFrames.find((pane) => pane.id === "primary")?.height
+    ?? Math.max(1, layout.height - layout.top - layout.bottom);
   deps.focusCanvas();
   deps.setDragState({
+    kind: "plot",
     startClientX: event.clientX,
+    startClientY: event.clientY,
     startRightOffset: deps.getRightOffset(),
+    startPriceRange: manualRange ? { ...manualRange } : null,
+    primaryPaneHeight: primaryHeight,
+    invertScale: deps.isPrimaryPriceScaleInverted?.() ?? false,
+    logarithmic: deps.isPrimaryPriceScaleLogarithmic?.() ?? false,
   });
   deps.setCursor("grabbing");
   deps.setPointerCapture(event.pointerId);
@@ -144,6 +243,7 @@ export function handlePointerMoveRuntime(
     hasDrawingDragState(): boolean;
     getDrawingDragState(): DrawingDragStateLike | null;
     resolvePanePoint(event: { clientX: number; clientY: number }, layout: LayoutLike): PanePointLike;
+    resolveHitRegion?: (event: { clientX: number; clientY: number }, layout: LayoutLike) => HitRegionLike;
     setCrosshair(point: PanePointLike): void;
     applyDrawingDrag(
       dragState: DrawingDragStateLike,
@@ -158,8 +258,11 @@ export function handlePointerMoveRuntime(
     getDragState(): DragStateLike | null;
     getPointCount(): number;
     getBarSpacing(): number | null;
+    setBarSpacing?: (value: number) => void;
+    clampBarSpacing?: (value: number) => number;
     resolveBarSpacing(currentSpacing: number | null, paneWidth: number, pointCount: number): number;
     setRightOffset(value: number): void;
+    setPrimaryPriceRangeOverride?: (range: PriceRangeRawLike) => void;
     resolvePaneDivider(
       panes: readonly PaneSpecLike[],
       paneFrames: readonly PaneFrameLike[],
@@ -209,16 +312,68 @@ export function handlePointerMoveRuntime(
   }
 
   const pointCount = deps.getPointCount();
-  if (deps.hasDragState() && pointCount > 0) {
+  const dragState = deps.hasDragState() ? deps.getDragState() : null;
+  if (dragState !== null && pointCount > 0) {
+    if (dragState.kind === "price-axis" && dragState.startPriceRange && deps.setPrimaryPriceRangeOverride) {
+      const deltaY = event.clientY - (dragState.startClientY ?? event.clientY);
+      const factor = Math.min(10, Math.max(0.1, Math.exp(deltaY * 0.008)));
+      const nextRange = scalePriceRangeAroundCenter(
+        dragState.startPriceRange,
+        factor,
+        Boolean(dragState.logarithmic),
+      );
+      deps.setPrimaryPriceRangeOverride(nextRange);
+      deps.setCursor("ns-resize");
+      deps.render();
+      return;
+    }
+
+    if (dragState.kind === "time-axis" && dragState.startBarSpacing !== undefined && deps.setBarSpacing) {
+      const deltaX = event.clientX - dragState.startClientX;
+      const factor = Math.min(8, Math.max(0.125, Math.exp(deltaX * 0.006)));
+      const rawSpacing = dragState.startBarSpacing * factor;
+      const clamped = deps.clampBarSpacing ? deps.clampBarSpacing(rawSpacing) : rawSpacing;
+      deps.setBarSpacing(clamped);
+      deps.setCursor("ew-resize");
+      deps.render();
+      return;
+    }
+
     const paneWidth = layout.width - layout.left - layout.right;
     const spacing = deps.resolveBarSpacing(deps.getBarSpacing(), paneWidth, pointCount);
-    const dragState = deps.getDragState();
-    if (dragState !== null) {
-      const deltaBars = (event.clientX - dragState.startClientX) / spacing;
-      deps.setRightOffset(dragState.startRightOffset - deltaBars);
+    const deltaBars = (event.clientX - dragState.startClientX) / spacing;
+    deps.setRightOffset(dragState.startRightOffset - deltaBars);
+
+    if (
+      dragState.startPriceRange
+      && dragState.startClientY !== undefined
+      && dragState.primaryPaneHeight
+      && dragState.primaryPaneHeight > 0
+      && deps.setPrimaryPriceRangeOverride
+    ) {
+      const deltaY = event.clientY - dragState.startClientY;
+      const direction = dragState.invertScale ? -1 : 1;
+      const ratioShift = (deltaY / dragState.primaryPaneHeight) * direction;
+      if (dragState.logarithmic && dragState.startPriceRange.minValue > 0 && dragState.startPriceRange.maxValue > 0) {
+        const logMin = Math.log10(dragState.startPriceRange.minValue);
+        const logMax = Math.log10(dragState.startPriceRange.maxValue);
+        const logShift = ratioShift * (logMax - logMin);
+        deps.setPrimaryPriceRangeOverride({
+          minValue: Math.pow(10, logMin + logShift),
+          maxValue: Math.pow(10, logMax + logShift),
+        });
+      } else {
+        const span = dragState.startPriceRange.maxValue - dragState.startPriceRange.minValue;
+        const priceShift = ratioShift * span;
+        deps.setPrimaryPriceRangeOverride({
+          minValue: dragState.startPriceRange.minValue + priceShift,
+          maxValue: dragState.startPriceRange.maxValue + priceShift,
+        });
+      }
     }
   }
 
+  const region = deps.resolveHitRegion?.(event, layout) ?? "plot";
   const point = deps.resolvePanePoint(event, layout);
   const divider = deps.resolvePaneDivider(deps.listPanes(), paneFrames, point?.y ?? null);
   deps.setCrosshair(point);
@@ -236,13 +391,21 @@ export function handlePointerMoveRuntime(
   const nextHoveredDrawingHandle = hoveredHandle?.handle ?? null;
   deps.setHoveredDrawingId(nextHoveredDrawingId);
   deps.setHoveredDrawingHandle(nextHoveredDrawingHandle);
-  deps.setCursor(
-    divider === null
-      ? (!deps.hasDragState()
-        ? (hoveredHandle !== null ? "move" : hoveredDrawing === null ? "crosshair" : "pointer")
-        : "grabbing")
-      : "row-resize",
-  );
+  const nextCursor =
+    divider !== null
+      ? "row-resize"
+      : deps.hasDragState()
+        ? "grabbing"
+        : region === "price-axis"
+          ? "ns-resize"
+          : region === "time-axis"
+            ? "ew-resize"
+            : hoveredHandle !== null
+              ? "move"
+              : hoveredDrawing !== null
+                ? "pointer"
+                : "crosshair";
+  deps.setCursor(nextCursor);
   if (
     !deps.hasDragState()
     && nextHoveredDrawingId === prevHoveredDrawingId

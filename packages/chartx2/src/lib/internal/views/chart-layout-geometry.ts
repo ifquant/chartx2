@@ -182,6 +182,74 @@ export function reservePriceAxisInset<LayoutType extends LayoutGeometry>(
   };
 }
 
+export type ChartHitRegion = "plot" | "price-axis" | "time-axis" | "outside";
+
+export type ChartPointerHit = {
+  region: ChartHitRegion;
+  canvasX: number;
+  canvasY: number;
+  plotPoint: PanePoint | null;
+};
+
+export function resolveChartPointerHit(
+  canvas: HTMLCanvasElement,
+  event: Pick<MouseEvent, "clientX" | "clientY">,
+  layout: LayoutGeometry,
+  priceAxisPosition: "left" | "right" = "right",
+): ChartPointerHit {
+  const rect = canvas.getBoundingClientRect();
+  const canvasX = event.clientX - rect.left;
+  const canvasY = event.clientY - rect.top;
+  const localX = canvasX - layout.left;
+  const localY = canvasY - layout.top;
+  const paneWidth = layout.width - layout.left - layout.right;
+  const paneHeight = layout.height - layout.top - layout.bottom;
+
+  if (localX >= 0 && localX <= paneWidth && localY >= 0 && localY <= paneHeight) {
+    return {
+      region: "plot",
+      canvasX,
+      canvasY,
+      plotPoint: {
+        x: clamp(localX, 0, paneWidth),
+        y: clamp(localY, 0, paneHeight),
+      },
+    };
+  }
+
+  const inVerticalPlotBand = localY >= 0 && localY <= paneHeight;
+  if (inVerticalPlotBand) {
+    const inPriceAxis =
+      priceAxisPosition === "right"
+        ? canvasX > layout.width - layout.right && canvasX <= layout.width
+        : canvasX >= 0 && canvasX < layout.left;
+    if (inPriceAxis) {
+      return {
+        region: "price-axis",
+        canvasX,
+        canvasY,
+        plotPoint: null,
+      };
+    }
+  }
+
+  if (localX >= 0 && localX <= paneWidth && canvasY > layout.top + paneHeight && canvasY <= layout.height) {
+    return {
+      region: "time-axis",
+      canvasX,
+      canvasY,
+      plotPoint: null,
+    };
+  }
+
+  return {
+    region: "outside",
+    canvasX,
+    canvasY,
+    plotPoint: null,
+  };
+}
+
 export function resolvePanePoint(
   canvas: HTMLCanvasElement,
   event: Pick<MouseEvent, "clientX" | "clientY">,

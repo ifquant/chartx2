@@ -30,6 +30,7 @@ export function createTimeScaleApi(
       rightOffset: number;
     }): void;
     setTimeAxisFormatter(formatter: ((time: number) => string) | null): void;
+    resetViewport?: () => void;
     render(): void;
   },
 ): PhaseOneTimeScaleApi {
@@ -87,6 +88,10 @@ export function createTimeScaleApi(
       }
       return resolution.result;
     },
+    resetView: () => {
+      deps.resetViewport?.();
+      deps.render();
+    },
     applyOptions: (options) => {
       if (options.barSpacing !== undefined) {
         deps.setBarSpacing(deps.clampBarSpacing(options.barSpacing));
@@ -119,6 +124,28 @@ export function createPriceScaleApi(
     applyVisibleRangeIfPresent(): void;
     setPriceFormatter(formatter: ((value: number) => string) | null): void;
     setScaleSeriesOnly(value: boolean): void;
+    getScaleState?: () => {
+      mode: "normal" | "logarithmic" | "percentage" | "indexed-to-100";
+      invertScale: boolean;
+      autoScale: boolean;
+      scaleSeriesOnly: boolean;
+    };
+    setMode?: (mode: "normal" | "logarithmic" | "percentage" | "indexed-to-100") => void;
+    setInvertScale?: (invertScale: boolean) => void;
+    setAutoScale?: (autoScale: boolean) => void;
+    subscribeChange?: (handler: (state: {
+      mode: "normal" | "logarithmic" | "percentage" | "indexed-to-100";
+      invertScale: boolean;
+      autoScale: boolean;
+      scaleSeriesOnly: boolean;
+    }) => void) => void;
+    unsubscribeChange?: (handler: (state: {
+      mode: "normal" | "logarithmic" | "percentage" | "indexed-to-100";
+      invertScale: boolean;
+      autoScale: boolean;
+      scaleSeriesOnly: boolean;
+    }) => void) => void;
+    notifyScaleStateChange?: () => void;
     render(): void;
   },
 ): PhaseOnePriceScaleApi {
@@ -127,7 +154,21 @@ export function createPriceScaleApi(
     setVisibleRange: (range) => {
       deps.setVisibleRange(range);
       deps.applyVisibleRangeIfPresent();
+      deps.notifyScaleStateChange?.();
       deps.render();
+    },
+    getOptions: () =>
+      deps.getScaleState?.() ?? {
+        mode: "normal",
+        invertScale: false,
+        autoScale: true,
+        scaleSeriesOnly: false,
+      },
+    subscribeChange: (handler) => {
+      deps.subscribeChange?.(handler);
+    },
+    unsubscribeChange: (handler) => {
+      deps.unsubscribeChange?.(handler);
     },
     applyOptions: (options) => {
       if (options.priceFormatter !== undefined) {
@@ -136,6 +177,16 @@ export function createPriceScaleApi(
       if (options.scaleSeriesOnly !== undefined) {
         deps.setScaleSeriesOnly(options.scaleSeriesOnly);
       }
+      if (options.mode !== undefined) {
+        deps.setMode?.(options.mode);
+      }
+      if (options.invertScale !== undefined) {
+        deps.setInvertScale?.(options.invertScale);
+      }
+      if (options.autoScale !== undefined) {
+        deps.setAutoScale?.(options.autoScale);
+      }
+      deps.notifyScaleStateChange?.();
       deps.render();
     },
   };

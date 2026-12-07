@@ -37,6 +37,17 @@ export type ChartxMessages = Readonly<{
   averagePrice: string;
   priceShort: string;
   averagePriceShort: string;
+  scaleAutoTitle: string;
+  scaleLogTitle: string;
+  scalePercentTitle: string;
+  scaleInvertLabel: string;
+  resetChartView: string;
+  copyPrice: string;
+  addHorizontalLineAt: string;
+  addPriceAlertAt: string;
+  quickOrderAt: string;
+  sessionBreaksLabel: string;
+  countdownLabel: string;
 }>;
 
 export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
@@ -56,6 +67,17 @@ export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
   averagePrice: "均价",
   priceShort: "现",
   averagePriceShort: "均",
+  scaleAutoTitle: "自动缩放 (双击价格轴恢复)",
+  scaleLogTitle: "对数坐标 (Alt+L)",
+  scalePercentTitle: "百分比坐标 (Alt+P)",
+  scaleInvertLabel: "反转坐标轴",
+  resetChartView: "重置图表视图",
+  copyPrice: "复制价格",
+  addHorizontalLineAt: "添加水平线",
+  addPriceAlertAt: "添加价格预警",
+  quickOrderAt: "快捷委托下单",
+  sessionBreaksLabel: "交易日分隔线",
+  countdownLabel: "K 线收盘倒计时",
 });
 
 export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMessages>> = Object.freeze({
@@ -76,6 +98,17 @@ export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMess
     averagePrice: "均价",
     priceShort: "现",
     averagePriceShort: "均",
+    scaleAutoTitle: "自动缩放 (双击价格轴恢复)",
+    scaleLogTitle: "对数坐标 (Alt+L)",
+    scalePercentTitle: "百分比坐标 (Alt+P)",
+    scaleInvertLabel: "反转坐标轴",
+    resetChartView: "重置图表视图",
+    copyPrice: "复制价格",
+    addHorizontalLineAt: "添加水平线",
+    addPriceAlertAt: "添加价格预警",
+    quickOrderAt: "快捷委托下单",
+    sessionBreaksLabel: "交易日分隔线",
+    countdownLabel: "K 线收盘倒计时",
   }),
   "en-US": Object.freeze({
     noChartData: "No chart data",
@@ -94,6 +127,17 @@ export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMess
     averagePrice: "Avg",
     priceShort: "P",
     averagePriceShort: "Avg",
+    scaleAutoTitle: "Auto scale (double-click axis to reset)",
+    scaleLogTitle: "Logarithmic scale (Alt+L)",
+    scalePercentTitle: "Percentage scale (Alt+P)",
+    scaleInvertLabel: "Invert scale",
+    resetChartView: "Reset chart view",
+    copyPrice: "Copy price",
+    addHorizontalLineAt: "Add horizontal line",
+    addPriceAlertAt: "Add price alert",
+    quickOrderAt: "Quick order",
+    sessionBreaksLabel: "Session breaks",
+    countdownLabel: "Countdown to bar close",
   }),
 });
 

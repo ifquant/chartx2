@@ -69,9 +69,13 @@ export function applyPrimaryPaneScale(
   }
 
   const appliedRange = params.priceRangeOverride ?? mergedRange;
+  const mainRows = params.mainSource === null ? [] : (params.primaryRowSets.get(params.mainSource.id) ?? []);
+  const baseValue = resolveVisibleBaseValue(mainRows, params.visibleRange ?? null);
   params.priceScale.applyOptions({
     height: params.paneHeight,
     priceRange: appliedRange,
+    autoScale: params.priceRangeOverride === null,
+    baseValue,
   });
 
   return {
@@ -167,4 +171,30 @@ function resolveRowsRange(rows: RowSet): PriceRangeImpl | null {
   }
 
   return min === null || max === null ? null : new PriceRangeImpl(min, max);
+}
+
+function resolveVisibleBaseValue(
+  rows: RowSet,
+  visibleRange: VisibleIndexRange | null,
+): number | null {
+  if (rows.length === 0) {
+    return null;
+  }
+  const targetRows = visibleRange === null
+    ? rows
+    : (() => {
+        const sliced = sliceRowsByIndexRange(rows, visibleRange.from, visibleRange.to, 0);
+        return sliced.length > 0 ? sliced : rows;
+      })();
+  for (const row of targetRows) {
+    const values = row.value;
+    if (values === undefined || values.length === 0) {
+      continue;
+    }
+    const candidate = values[3] ?? values[0];
+    if (candidate !== undefined && Number.isFinite(candidate) && candidate !== 0) {
+      return candidate;
+    }
+  }
+  return null;
 }

@@ -18,10 +18,14 @@ import { formatPriceAxisLabel, formatTimeAxisLabel, formatVolumeAxisLabel } from
 import {
   buildMagnetAxisTag,
   buildMagnetTimeAxisTag,
+  drawLastPriceAxisTag,
+  drawLastPriceLine,
   drawPriceAxis,
   drawPriceAxisActiveTag,
+  drawSessionBreaks,
   drawTimeAxis,
   drawTimeAxisActiveTag,
+  formatBarCountdown,
 } from "./chart-axis-tags";
 import {
   renderPrimaryPaneContent as renderPrimaryPaneContentUseCase,
@@ -48,7 +52,10 @@ import {
   buildChartRenderState as buildChartRenderStateUseCase,
   sliceRowsByIndexRange,
 } from "./chart-render-state";
-import { renderPaneChrome as renderPaneChromeUseCase } from "./chart-pane-chrome";
+import {
+  drawPaneVerticalCrosshair,
+  renderPaneChrome as renderPaneChromeUseCase,
+} from "./chart-pane-chrome";
 import { buildPaneLegendEntries } from "./chart-pane-legend";
 import { resolveLocalPanePoint } from "./chart-layout-geometry";
 import { createChartPaneLayoutOwner } from "./chart-pane-layout-owner";
@@ -171,6 +178,15 @@ type ChartDrawingOptions = {
   timeMagnetLabelVisible: boolean;
 };
 
+type ChartDisplayOptionsLike = {
+  showSessionBreaks: boolean;
+  showLastPriceLine: boolean;
+  showCountdown: boolean;
+  timeframeSeconds: number | null;
+  sessionBreakColor: string;
+  countdownText: string | null;
+};
+
 type RendererRuntime = {
   lineRenderer: unknown;
   areaRenderer: unknown;
@@ -213,6 +229,7 @@ export function createChartRenderCoordinator(deps: {
   getChartOptions(): ChartLayoutOptions;
   getCrosshairOptions(): ChartCrosshairOptions;
   getDrawingOptions(): ChartDrawingOptions;
+  getDisplayOptions?: () => ChartDisplayOptionsLike;
   getCrosshair(): PanePoint;
   getSelectedDrawingId(): string | null;
   getHoveredDrawingId(): string | null;
@@ -420,8 +437,38 @@ export function createChartRenderCoordinator(deps: {
       );
       if (localCrosshair !== null) {
         deps.drawCrosshair(context, snapshot.paneWidth, pane.height, localCrosshair, deps.getCrosshairOptions());
+      } else if (crosshair !== null) {
+        drawPaneVerticalCrosshair(context, pane.height, crosshair.x, deps.getCrosshairOptions());
       }
       context.restore();
+    }
+
+    const displayOptions = deps.getDisplayOptions?.();
+    const showLastPrice = displayOptions?.showLastPriceLine ?? true;
+    if (showLastPrice && snapshot.primaryRows.length > 0) {
+      const primaryPane = snapshot.paneFrames.find((pane) => pane.kind === "primary");
+      const lastRow = snapshot.primaryRows[snapshot.primaryRows.length - 1];
+      if (primaryPane !== undefined && lastRow !== undefined && lastRow.value.length > 0) {
+        const lastOpen = lastRow.value[0] ?? lastRow.value[3] ?? 0;
+        const lastClose = lastRow.value[3] ?? lastRow.value[0] ?? 0;
+        const badgeColor = lastClose >= lastOpen ? visualTheme.colors.positive : visualTheme.colors.negative;
+        const countdown = displayOptions?.showCountdown
+          ? (displayOptions.countdownText ?? formatBarCountdown(lastRow.time, displayOptions.timeframeSeconds ?? null))
+          : null;
+        drawLastPriceAxisTag(
+          context,
+          snapshot.layout,
+          primaryPane.top,
+          primaryPane.height,
+          primaryPriceScale,
+          lastClose,
+          badgeColor,
+          visualTheme.colors.axisActiveText,
+          axisOptions,
+          deps.getPriceAxisFormatter(),
+          countdown,
+        );
+      }
     }
 
     if (crosshair !== null && activePane !== null) {
@@ -749,6 +796,21 @@ export function createChartRenderCoordinator(deps: {
           baseContext.rect(0, 0, paneWidth, pane.height);
           baseContext.clip();
 
+          const displayOptions = deps.getDisplayOptions?.();
+          if (displayOptions?.showSessionBreaks && primaryTimeAxisRows.length > 1) {
+            const sessionRows = activeVisibleRange !== null
+              ? sliceRowsByIndexRange(primaryTimeAxisRows, activeVisibleRange.from, activeVisibleRange.to, 2)
+              : primaryTimeAxisRows;
+            drawSessionBreaks(
+              baseContext,
+              sessionRows as never,
+              timeScale,
+              paneWidth,
+              pane.height,
+              displayOptions.sessionBreakColor || chartOptions.gridColor,
+            );
+          }
+
           if (pane.kind === "primary") {
             const primaryPaneDecorations = buildPrimaryPaneDecorationsUseCase({
               sources: primarySources as never,
@@ -784,6 +846,15 @@ export function createChartRenderCoordinator(deps: {
                 );
               },
               drawPriceLines: () => {
+                if ((displayOptions?.showLastPriceLine ?? true) && primaryRows.length > 0) {
+                  const lastRow = primaryRows[primaryRows.length - 1];
+                  if (lastRow !== undefined && lastRow.value.length > 0) {
+                    const lastOpen = lastRow.value[0] ?? lastRow.value[3] ?? 0;
+                    const lastClose = lastRow.value[3] ?? lastRow.value[0] ?? 0;
+                    const lineColor = lastClose >= lastOpen ? visualTheme.colors.positive : visualTheme.colors.negative;
+                    drawLastPriceLine(baseContext, paneWidth, pane.height, primaryPriceScale, lastClose, lineColor);
+                  }
+                }
                 drawPriceLines(
                   baseContext,
                   paneWidth,
@@ -1006,6 +1077,9 @@ export function createChartRenderCoordinator(deps: {
                 baseContext.strokeRect(0.5, 0.5, paneWidth - 1, pane.height - 1);
               },
             });
+            if (crosshair !== null && activePane?.id !== pane.id) {
+              drawPaneVerticalCrosshair(baseContext, pane.height, crosshair.x, deps.getCrosshairOptions());
+            }
           }
           baseContext.restore();
         }
@@ -1024,7 +1098,7 @@ export function createChartRenderCoordinator(deps: {
               pane.top,
               pane.height,
               primaryPriceScale,
-              localCrosshair,
+              offscreen !== null ? null : null,
               axisOptions,
               "primary",
               deps.getPriceAxisFormatter(),
@@ -1042,6 +1116,46 @@ export function createChartRenderCoordinator(deps: {
                   )
                 : null,
             );
+            if (offscreen === null) {
+              const displayOpts = deps.getDisplayOptions?.();
+              if ((displayOpts?.showLastPriceLine ?? true) && primaryRows.length > 0) {
+                const lastRow = primaryRows[primaryRows.length - 1];
+                if (lastRow !== undefined && lastRow.value.length > 0) {
+                  const lastOpen = lastRow.value[0] ?? lastRow.value[3] ?? 0;
+                  const lastClose = lastRow.value[3] ?? lastRow.value[0] ?? 0;
+                  const badgeColor = lastClose >= lastOpen ? visualTheme.colors.positive : visualTheme.colors.negative;
+                  const countdown = displayOpts?.showCountdown
+                    ? (displayOpts.countdownText ?? formatBarCountdown(lastRow.time, displayOpts.timeframeSeconds ?? null))
+                    : null;
+                  drawLastPriceAxisTag(
+                    baseContext,
+                    layout,
+                    pane.top,
+                    pane.height,
+                    primaryPriceScale,
+                    lastClose,
+                    badgeColor,
+                    visualTheme.colors.axisActiveText,
+                    axisOptions,
+                    deps.getPriceAxisFormatter(),
+                    countdown,
+                  );
+                }
+              }
+              if (localCrosshair !== null) {
+                drawPriceAxisActiveTag(
+                  baseContext,
+                  layout,
+                  pane.top,
+                  pane.height,
+                  primaryPriceScale,
+                  localCrosshair,
+                  axisOptions,
+                  "primary",
+                  deps.getPriceAxisFormatter(),
+                );
+              }
+            }
           },
           getSecondaryAxisState: (paneId) => deps.getSecondarySeriesForPane(paneId)[0],
           secondaryPaneHasRows: (paneId) =>

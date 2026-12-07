@@ -82,6 +82,9 @@ export function handleWheelZoomRuntime(
     getLayout(): LayoutLike;
     getBarSpacing(): number | null;
     setBarSpacing(value: number): void;
+    getRightOffset?: () => number;
+    setRightOffset?: (value: number) => void;
+    anchorPlotX?: number | null;
     calculateBaseBarSpacing(paneWidth: number, pointCount: number): number;
     clampBarSpacing(value: number): number;
     render(): void;
@@ -98,8 +101,53 @@ export function handleWheelZoomRuntime(
   const baseSpacing = deps.calculateBaseBarSpacing(paneWidth, pointCount);
   const currentSpacing = deps.getBarSpacing() ?? baseSpacing;
   const factor = deltaY < 0 ? 1.15 : 0.87;
-  deps.setBarSpacing(deps.clampBarSpacing(currentSpacing * factor));
+  const nextSpacing = deps.clampBarSpacing(currentSpacing * factor);
+  deps.setBarSpacing(nextSpacing);
+
+  if (
+    deps.anchorPlotX !== undefined
+    && deps.anchorPlotX !== null
+    && Number.isFinite(deps.anchorPlotX)
+    && deps.getRightOffset !== undefined
+    && deps.setRightOffset !== undefined
+    && currentSpacing > 0
+    && nextSpacing > 0
+    && nextSpacing !== currentSpacing
+  ) {
+    const clampedX = Math.max(0, Math.min(paneWidth, deps.anchorPlotX));
+    const distanceFromRightPx = paneWidth - clampedX;
+    const nextRightOffset =
+      deps.getRightOffset() + distanceFromRightPx * (1 / nextSpacing - 1 / currentSpacing);
+    deps.setRightOffset(nextRightOffset);
+  }
+
   deps.render();
+}
+
+export function handleDoubleClickRuntime(
+  event: { clientX: number; clientY: number },
+  deps: {
+    hasCanvas(): boolean;
+    getPointCount(): number;
+    resolveHitRegion(event: { clientX: number; clientY: number }): "plot" | "price-axis" | "time-axis" | "outside";
+    resetPriceScaleAuto(): void;
+    resetChartView(): void;
+    render(): void;
+  },
+): void {
+  if (!deps.hasCanvas() || deps.getPointCount() === 0) {
+    return;
+  }
+  const region = deps.resolveHitRegion(event);
+  if (region === "price-axis") {
+    deps.resetPriceScaleAuto();
+    deps.render();
+    return;
+  }
+  if (region === "time-axis") {
+    deps.resetChartView();
+    deps.render();
+  }
 }
 
 export function handleKeyboardViewportRuntime(
@@ -117,12 +165,45 @@ export function handleKeyboardViewportRuntime(
     adjustRightOffset(delta: number): void;
     calculateBaseBarSpacing(paneWidth: number, pointCount: number): number;
     clampBarSpacing(value: number): number;
+    altKey?: boolean;
+    resetChartView?: () => void;
+    toggleLogScale?: () => void;
+    togglePercentageScale?: () => void;
+    toggleInvertScale?: () => void;
     render(): void;
   },
 ): void {
   const pointCount = deps.getPointCount();
   if (!deps.hasCanvas() || pointCount === 0) {
     return;
+  }
+
+  if (deps.altKey) {
+    const lower = key.toLowerCase();
+    if (lower === "r" && deps.resetChartView) {
+      deps.preventDefault();
+      deps.resetChartView();
+      deps.render();
+      return;
+    }
+    if (lower === "l" && deps.toggleLogScale) {
+      deps.preventDefault();
+      deps.toggleLogScale();
+      deps.render();
+      return;
+    }
+    if (lower === "p" && deps.togglePercentageScale) {
+      deps.preventDefault();
+      deps.togglePercentageScale();
+      deps.render();
+      return;
+    }
+    if (lower === "i" && deps.toggleInvertScale) {
+      deps.preventDefault();
+      deps.toggleInvertScale();
+      deps.render();
+      return;
+    }
   }
 
   if (deps.hasSelectedDrawing()) {

@@ -3,6 +3,9 @@ import type {
   PhaseOneChartOptions,
   PhaseOneHistogramData,
   PhaseOneLineData,
+  PhaseOneMainChartType,
+  PhaseOnePriceScaleMode,
+  PhaseOnePriceScaleState,
   PhaseOneSeriesMarker,
   PhaseOneVolumeData,
 } from "./market";
@@ -136,10 +139,27 @@ export type PhaseOneMarketChartClickEvent = Readonly<{
   paneIndex: number | null;
 }>;
 
+export type PhaseOneMarketChartPriceActionKind =
+  | "add-horizontal-line"
+  | "add-alert"
+  | "quick-order"
+  | "copy-price";
+
+export type PhaseOneMarketChartPriceActionEvent = Readonly<{
+  kind: PhaseOneMarketChartPriceActionKind;
+  price: number;
+  formattedPrice: string;
+  time: number | null;
+  paneIndex: number | null;
+}>;
+
+export type PhaseOneMarketChartPriceScaleState = PhaseOnePriceScaleState;
+
 export interface PhaseOneMarketChartSurfaceModel {
   symbol: string;
   timeframeLabel: string;
   displayMode?: PhaseOneMarketChartDisplayMode;
+  chartType?: PhaseOneMainChartType;
   bars: readonly PhaseOneCandlestickData[];
   intradayTimeshare?: PhaseOneIntradayTimeshareModel;
   volume?: readonly PhaseOneVolumeData[];
@@ -154,6 +174,12 @@ export interface PhaseOneMarketChartSurfaceModel {
   chartOptions?: PhaseOneChartOptions;
   priceFormatter?: ((value: number) => string) | null;
   timeFormatter?: ((time: number) => string) | null;
+  priceScaleMode?: PhaseOnePriceScaleMode;
+  invertScale?: boolean;
+  showSessionBreaks?: boolean;
+  showLastPriceLine?: boolean;
+  showCountdown?: boolean;
+  timeframeSeconds?: number | null;
   visiblePriceRange?: { minValue: number; maxValue: number } | null;
   virtualRange?: PhaseOneMarketChartSurfaceVirtualRangePolicy;
 }
@@ -273,6 +299,12 @@ export function resolvePhaseOneMarketChartDisplayMode(
   model: PhaseOneMarketChartSurfaceModel,
 ): PhaseOneMarketChartDisplayMode {
   return model.displayMode ?? "candlestick";
+}
+
+export function resolvePhaseOneMarketChartChartType(
+  model: PhaseOneMarketChartSurfaceModel,
+): PhaseOneMainChartType {
+  return model.chartType ?? "candlestick";
 }
 
 export function resolvePhaseOneMarketChartReadoutMode(

@@ -56,6 +56,15 @@ type ChartDrawingOptions = {
   timeMagnetLabelVisible: boolean;
 };
 
+type ChartDisplayOptionsLike = {
+  showSessionBreaks: boolean;
+  showLastPriceLine: boolean;
+  showCountdown: boolean;
+  timeframeSeconds: number | null;
+  sessionBreakColor: string;
+  countdownText: string | null;
+};
+
 export function createChartRenderInputOwner<
   MainSource,
   SeriesSource,
@@ -67,6 +76,7 @@ export function createChartRenderInputOwner<
   getChartOptions(): ChartLayoutOptions;
   getCrosshairOptions(): ChartCrosshairOptions;
   getDrawingOptions(): ChartDrawingOptions;
+  getDisplayOptions?: () => ChartDisplayOptionsLike;
   getCrosshair(): PanePoint;
   getSelectedDrawingId(): string | null;
   getHoveredDrawingId(): string | null;
@@ -99,6 +109,7 @@ export function createChartRenderInputOwner<
     getChartOptions: deps.getChartOptions,
     getCrosshairOptions: deps.getCrosshairOptions,
     getDrawingOptions: deps.getDrawingOptions,
+    getDisplayOptions: deps.getDisplayOptions,
     getCrosshair: deps.getCrosshair,
     getSelectedDrawingId: deps.getSelectedDrawingId,
     getHoveredDrawingId: deps.getHoveredDrawingId,

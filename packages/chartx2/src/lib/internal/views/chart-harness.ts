@@ -76,7 +76,9 @@ import {
   createDefaultCandlestickOptions,
   createDefaultCompareOptions,
   createDefaultCrosshairOptions,
+  createDefaultDisplayOptions,
   createDefaultDrawingOptions,
+  type RequiredDisplayOptions,
   createDefaultHistogramOptions,
   createDefaultLayoutOptions,
   createDefaultLineOptions,
@@ -147,6 +149,7 @@ export class PhaseOneChartHarness {
   private readonly crosshairOptions: Required<NonNullable<PhaseOneChartOptions["crosshair"]>> =
     createDefaultCrosshairOptions();
   private readonly drawingOptions: RequiredDrawingOptions = createDefaultDrawingOptions();
+  private readonly displayOptions: RequiredDisplayOptions = createDefaultDisplayOptions();
   private readonly candlestickOptions: Required<PhaseOneCandlestickSeriesOptions> = createDefaultCandlestickOptions();
   private readonly barOptions: Required<PhaseOneBarSeriesOptions> = createDefaultBarOptions();
   private readonly lineOptions: Required<PhaseOneLineSeriesOptions> = createDefaultLineOptions();
@@ -405,6 +408,7 @@ export class PhaseOneChartHarness {
     getChartOptions: () => this.chartOptions,
     getCrosshairOptions: () => this.crosshairOptions,
     getDrawingOptions: () => this.drawingOptions,
+    getDisplayOptions: () => this.displayOptions,
     getCrosshair: () => this.viewState.crosshair(),
     getSelectedDrawingId: () => this.viewState.selectedDrawingId(),
     getHoveredDrawingId: () => this.viewState.hoveredDrawingId(),
@@ -494,8 +498,24 @@ export class PhaseOneChartHarness {
     setPriceAxisFormatter: (formatter) => {
       this.adapterState.setPriceAxisFormatter(formatter);
     },
+    getPrimaryScaleSeriesOnly: () => this.adapterState.primaryScaleSeriesOnly(),
     setPrimaryScaleSeriesOnly: (value) => {
       this.adapterState.setPrimaryScaleSeriesOnly(value);
+    },
+    resetViewport: () => {
+      this.adapterState.resetViewport(DEFAULT_RIGHT_OFFSET);
+      this.adapterState.setPrimaryPriceRangeOverride(null);
+      this.runtime.primaryPriceScale().applyOptions({ autoScale: true });
+      this.emitCurrentPriceScaleState();
+    },
+    subscribePriceScaleChange: (handler) => {
+      this.handlerRegistry.subscribePriceScaleChange(handler);
+    },
+    unsubscribePriceScaleChange: (handler) => {
+      this.handlerRegistry.unsubscribePriceScaleChange(handler);
+    },
+    notifyPriceScaleChange: () => {
+      this.emitCurrentPriceScaleState();
     },
     render: () => {
       this.renderInvalidation.renderIfAttached();
@@ -505,6 +525,7 @@ export class PhaseOneChartHarness {
     layoutOptions: this.chartOptions,
     crosshairOptions: this.crosshairOptions,
     drawingOptions: this.drawingOptions,
+    displayOptions: this.displayOptions,
     setManualLayout: (layout) => {
       this.viewState.setManualLayout(layout);
     },
@@ -699,6 +720,8 @@ export class PhaseOneChartHarness {
   private readonly stateCoordinator = this.stateShellOwner.coordinator();
   private readonly interactionShellOwner = createChartInteractionShellOwner({
     defaultLayout: DEFAULT_LAYOUT,
+    getLayoutGeometry: () => this.layoutGeometry(),
+    getPriceAxisPosition: () => this.chartOptions.priceAxisPosition,
     paneGap: this.paneGap(),
     paneDividerHitSlop: PANE_DIVIDER_HIT_SLOP,
     barSpacingBounds: BAR_SPACING_BOUNDS,
@@ -713,6 +736,45 @@ export class PhaseOneChartHarness {
     getRightOffset: () => this.adapterState.rightOffset(),
     setRightOffset: (value) => {
       this.adapterState.setRightOffset(value);
+    },
+    getPrimaryPriceRange: () =>
+      this.adapterState.primaryPriceRangeOverride()?.toRaw()
+      ?? this.runtime.primaryPriceScale().getPriceRange()?.toRaw()
+      ?? null,
+    hasManualPrimaryPriceRange: () => this.adapterState.primaryPriceRangeOverride() !== null,
+    setPrimaryPriceRangeOverride: (range) => {
+      const next = PriceRangeImpl.fromRaw(range);
+      this.adapterState.setPrimaryPriceRangeOverride(next);
+      this.runtime.primaryPriceScale().applyOptions({ autoScale: next === null });
+      this.emitCurrentPriceScaleState();
+    },
+    isPrimaryPriceScaleInverted: () => this.runtime.primaryPriceScale().isInverted(),
+    isPrimaryPriceScaleLogarithmic: () => this.runtime.primaryPriceScale().getMode() === "logarithmic",
+    resetPriceScaleAuto: () => {
+      this.adapterState.setPrimaryPriceRangeOverride(null);
+      this.runtime.primaryPriceScale().applyOptions({ autoScale: true });
+      this.emitCurrentPriceScaleState();
+    },
+    resetChartView: () => {
+      this.adapterState.resetViewport(DEFAULT_RIGHT_OFFSET);
+      this.adapterState.setPrimaryPriceRangeOverride(null);
+      this.runtime.primaryPriceScale().applyOptions({ autoScale: true });
+      this.emitCurrentPriceScaleState();
+    },
+    toggleLogScale: () => {
+      const scale = this.runtime.primaryPriceScale();
+      scale.applyOptions({ mode: scale.getMode() === "logarithmic" ? "normal" : "logarithmic" });
+      this.emitCurrentPriceScaleState();
+    },
+    togglePercentageScale: () => {
+      const scale = this.runtime.primaryPriceScale();
+      scale.applyOptions({ mode: scale.getMode() === "percentage" ? "normal" : "percentage" });
+      this.emitCurrentPriceScaleState();
+    },
+    toggleInvertScale: () => {
+      const scale = this.runtime.primaryPriceScale();
+      scale.applyOptions({ invertScale: !scale.isInverted() });
+      this.emitCurrentPriceScaleState();
     },
     viewState: this.viewState,
     drawingInteractionOwner: this.drawingInteractionOwner,
@@ -760,6 +822,18 @@ export class PhaseOneChartHarness {
     tradeLocationOwner: this.tradeLocationOwner,
     sourceOwner: this.sourceOwner,
   });
+
+  private emitCurrentPriceScaleState(): void {
+    const scale = this.runtime.primaryPriceScale();
+    this.handlerRegistry.emitPriceScaleChange(
+      Object.freeze({
+        mode: scale.getMode(),
+        invertScale: scale.isInverted(),
+        autoScale: this.adapterState.primaryPriceRangeOverride() === null,
+        scaleSeriesOnly: this.adapterState.primaryScaleSeriesOnly(),
+      }),
+    );
+  }
 
   private render(canvas: HTMLCanvasElement, layer: "full" | "overlay" = "full"): void {
     this.renderCoordinator.render(canvas, layer);

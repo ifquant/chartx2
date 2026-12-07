@@ -64,6 +64,7 @@ export function attachCanvasRuntime<Observer extends ResizeObserverLike>(
     handlePointerLeave: EventListener;
     handleWheel: EventListener;
     handleClick: EventListener;
+    handleDoubleClick?: EventListener;
     handleKeyDown: EventListener;
   },
 ): Observer | null {
@@ -79,6 +80,9 @@ export function attachCanvasRuntime<Observer extends ResizeObserverLike>(
   canvas.addEventListener("pointerleave", deps.handlePointerLeave);
   canvas.addEventListener("wheel", deps.handleWheel, { passive: false });
   canvas.addEventListener("click", deps.handleClick);
+  if (deps.handleDoubleClick !== undefined) {
+    canvas.addEventListener("dblclick", deps.handleDoubleClick);
+  }
   canvas.addEventListener("keydown", deps.handleKeyDown);
   return resizeObserver;
 }
@@ -94,6 +98,7 @@ export function detachCanvasRuntime(
     handlePointerLeave: EventListener;
     handleWheel: EventListener;
     handleClick: EventListener;
+    handleDoubleClick?: EventListener;
     handleKeyDown: EventListener;
     resetCanvasRef(): void;
     clearInteractionState(): void;
@@ -109,6 +114,9 @@ export function detachCanvasRuntime(
     canvas.removeEventListener("pointerleave", deps.handlePointerLeave);
     canvas.removeEventListener("wheel", deps.handleWheel);
     canvas.removeEventListener("click", deps.handleClick);
+    if (deps.handleDoubleClick !== undefined) {
+      canvas.removeEventListener("dblclick", deps.handleDoubleClick);
+    }
     canvas.removeEventListener("keydown", deps.handleKeyDown);
   }
   deps.removeWindowResizeListener();

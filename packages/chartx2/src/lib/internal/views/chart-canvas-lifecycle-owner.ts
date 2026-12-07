@@ -18,6 +18,7 @@ type InteractionHandlerSet = {
   handlePointerLeave: EventListener;
   handleWheel: EventListener;
   handleClick: EventListener;
+  handleDoubleClick?: EventListener;
   handleKeyDown: EventListener;
 };
 

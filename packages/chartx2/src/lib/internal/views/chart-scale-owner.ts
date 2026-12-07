@@ -43,7 +43,22 @@ export function createChartScaleOwner(deps: {
   getSecondaryVisibleRange(): PriceRangeRaw;
   getPanes(): readonly PaneModelState[];
   setPriceAxisFormatter(formatter: ((value: number) => string) | null): void;
+  getPrimaryScaleSeriesOnly?: () => boolean;
   setPrimaryScaleSeriesOnly(value: boolean): void;
+  resetViewport?: () => void;
+  subscribePriceScaleChange?: (handler: (state: {
+    mode: "normal" | "logarithmic" | "percentage" | "indexed-to-100";
+    invertScale: boolean;
+    autoScale: boolean;
+    scaleSeriesOnly: boolean;
+  }) => void) => void;
+  unsubscribePriceScaleChange?: (handler: (state: {
+    mode: "normal" | "logarithmic" | "percentage" | "indexed-to-100";
+    invertScale: boolean;
+    autoScale: boolean;
+    scaleSeriesOnly: boolean;
+  }) => void) => void;
+  notifyPriceScaleChange?: () => void;
   render(): void;
 }) {
   const getLayout = () => {
@@ -77,6 +92,7 @@ export function createChartScaleOwner(deps: {
         clampBarSpacing: (value) => clamp(value, deps.minBarSpacing, deps.maxBarSpacing),
         applyTimeScaleOptions: (options) => deps.getTimeScale().applyOptions(options),
         setTimeAxisFormatter: deps.setTimeAxisFormatter,
+        resetViewport: deps.resetViewport,
         render: deps.render,
       });
     },
@@ -87,7 +103,9 @@ export function createChartScaleOwner(deps: {
           deps.getPrimaryPriceScale().getPriceRange()?.toRaw() ??
           deps.getSecondaryVisibleRange(),
         setVisibleRange: (range) => {
-          deps.setPrimaryPriceRangeOverride(PriceRangeImpl.fromRaw(range));
+          const next = PriceRangeImpl.fromRaw(range);
+          deps.setPrimaryPriceRangeOverride(next);
+          deps.getPrimaryPriceScale().applyOptions({ autoScale: next === null });
         },
         applyVisibleRangeIfPresent: () => {
           const override = deps.getPrimaryPriceRangeOverride();
@@ -101,10 +119,41 @@ export function createChartScaleOwner(deps: {
           deps.getPrimaryPriceScale().applyOptions({
             height: paneHeight,
             priceRange: override,
+            autoScale: false,
           });
         },
         setPriceFormatter: deps.setPriceAxisFormatter,
         setScaleSeriesOnly: deps.setPrimaryScaleSeriesOnly,
+        getScaleState: () => {
+          const scale = deps.getPrimaryPriceScale();
+          return Object.freeze({
+            mode: scale.getMode(),
+            invertScale: scale.isInverted(),
+            autoScale: deps.getPrimaryPriceRangeOverride() === null,
+            scaleSeriesOnly: deps.getPrimaryScaleSeriesOnly?.() ?? false,
+          });
+        },
+        setMode: (mode) => {
+          deps.getPrimaryPriceScale().applyOptions({ mode });
+        },
+        setInvertScale: (invertScale) => {
+          deps.getPrimaryPriceScale().applyOptions({ invertScale });
+        },
+        setAutoScale: (autoScale) => {
+          if (autoScale) {
+            deps.setPrimaryPriceRangeOverride(null);
+            deps.getPrimaryPriceScale().applyOptions({ autoScale: true });
+          } else {
+            const current = deps.getPrimaryPriceRangeOverride() ?? deps.getPrimaryPriceScale().getPriceRange()?.clone() ?? null;
+            if (current !== null) {
+              deps.setPrimaryPriceRangeOverride(current);
+            }
+            deps.getPrimaryPriceScale().applyOptions({ autoScale: false });
+          }
+        },
+        subscribeChange: deps.subscribePriceScaleChange,
+        unsubscribeChange: deps.unsubscribePriceScaleChange,
+        notifyScaleStateChange: deps.notifyPriceScaleChange,
         render: deps.render,
       });
     },

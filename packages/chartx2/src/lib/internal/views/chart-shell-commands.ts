@@ -30,6 +30,10 @@ export function applyChartOptions(
       key: K,
       value: NonNullable<NonNullable<NonNullable<PhaseOneChartOptions["drawings"]>["magnetSources"]>[K]>,
     ): void;
+    setDisplayOption?: <K extends keyof NonNullable<PhaseOneChartOptions["display"]>>(
+      key: K,
+      value: NonNullable<PhaseOneChartOptions["display"]>[K],
+    ) => void;
     clearDrawingSnapGuide(): void;
     clearDrawingSnapGuideTimeOnly(): void;
     render(): void;
@@ -95,6 +99,27 @@ export function applyChartOptions(
     if (options.drawings.magnetSources.high !== undefined) deps.setDrawingMagnetSource("high", options.drawings.magnetSources.high);
     if (options.drawings.magnetSources.low !== undefined) deps.setDrawingMagnetSource("low", options.drawings.magnetSources.low);
     if (options.drawings.magnetSources.close !== undefined) deps.setDrawingMagnetSource("close", options.drawings.magnetSources.close);
+  }
+
+  if (options.display !== undefined && deps.setDisplayOption !== undefined) {
+    if (options.display.showSessionBreaks !== undefined) {
+      deps.setDisplayOption("showSessionBreaks", options.display.showSessionBreaks);
+    }
+    if (options.display.showLastPriceLine !== undefined) {
+      deps.setDisplayOption("showLastPriceLine", options.display.showLastPriceLine);
+    }
+    if (options.display.showCountdown !== undefined) {
+      deps.setDisplayOption("showCountdown", options.display.showCountdown);
+    }
+    if (options.display.timeframeSeconds !== undefined) {
+      deps.setDisplayOption("timeframeSeconds", options.display.timeframeSeconds);
+    }
+    if (options.display.sessionBreakColor !== undefined) {
+      deps.setDisplayOption("sessionBreakColor", options.display.sessionBreakColor);
+    }
+    if (options.display.countdownText !== undefined) {
+      deps.setDisplayOption("countdownText", options.display.countdownText);
+    }
   }
 
   deps.render();

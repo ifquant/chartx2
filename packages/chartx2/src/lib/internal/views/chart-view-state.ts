@@ -5,9 +5,18 @@ export type ManualLayout = {
   height: number;
 };
 
+export type DragKind = "plot" | "price-axis" | "time-axis";
+
 export type DragState = {
+  kind?: DragKind;
   startClientX: number;
+  startClientY?: number;
   startRightOffset: number;
+  startBarSpacing?: number;
+  startPriceRange?: { minValue: number; maxValue: number } | null;
+  primaryPaneHeight?: number;
+  invertScale?: boolean;
+  logarithmic?: boolean;
 };
 
 export type DrawingDragHandle = "start" | "end";

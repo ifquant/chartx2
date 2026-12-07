@@ -469,3 +469,116 @@ export function resolvePhaseOneMarketChartIndicatorPanes(
     })),
   }));
 }
+
+/**
+ * Resolves a Unix timestamp (seconds) onto the chart's compressed logical bar-index axis,
+ * matching Canvas `resolveDrawingTimeCoordinate` 1:1 so overnight/weekend gaps and non-time
+ * compressed axes (Renko/Range/Kagi/P&F) never distort drawing slope calculations.
+ */
+export function resolveDrawingLogicalIndexForTime(
+  timeSec: number,
+  axisTimesSec: readonly number[],
+): number | null {
+  const n = axisTimesSec.length;
+  if (n === 0 || !Number.isFinite(timeSec)) {
+    return null;
+  }
+  if (n === 1) {
+    return 0;
+  }
+  const first = axisTimesSec[0]!;
+  const last = axisTimesSec[n - 1]!;
+  if (timeSec <= first) {
+    if (timeSec === first) return 0;
+    const step = Math.max(1, axisTimesSec[1]! - first);
+    return (timeSec - first) / step;
+  }
+  if (timeSec >= last) {
+    if (timeSec === last) return n - 1;
+    // Estimate nominal bar step using median of up to last 16 positive deltas so overnight gaps do not skew extrapolation.
+    const deltas: number[] = [];
+    const startIdx = Math.max(1, n - 16);
+    for (let i = startIdx; i < n; i += 1) {
+      const d = axisTimesSec[i]! - axisTimesSec[i - 1]!;
+      if (d > 0) deltas.push(d);
+    }
+    deltas.sort((a, b) => a - b);
+    const step = deltas.length > 0 ? deltas[deltas.length >>> 1]! : 60;
+    return n - 1 + (timeSec - last) / Math.max(1, step);
+  }
+  // Binary search bracketing pair: axisTimesSec[lo] <= timeSec <= axisTimesSec[lo + 1]
+  let lo = 0;
+  let hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (axisTimesSec[mid]! <= timeSec) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  const t0 = axisTimesSec[lo]!;
+  const t1 = axisTimesSec[hi]!;
+  if (t1 <= t0) {
+    return lo;
+  }
+  return lo + (timeSec - t0) / (t1 - t0);
+}
+
+/**
+ * Evaluates a drawing's exact visual reference price in logical bar-index space matching Canvas rendering:
+ * - `"horizontal-line"`: constant `drawing.price`.
+ * - `"trend-line"`: bounded strictly to `[min(startIdx, endIdx), max(startIdx, endIdx)]` (returns `null` outside segment).
+ * - `"ray"`: extends infinitely from `start` through `end` in logical bar-index space (returns `null` behind `start`).
+ * - `"extended-line"`: extends infinitely in both directions in logical bar-index space.
+ */
+export function evaluateMarketChartDrawingPriceAtTime(
+  drawing: PhaseOneMarketChartDrawing,
+  axisTimesSec: readonly number[],
+  targetTimeSec: number,
+  targetLogicalIndex?: number,
+): number | null {
+  if (drawing.kind === "horizontal-line") {
+    return Number.isFinite(drawing.price) ? drawing.price : null;
+  }
+  if (
+    drawing.kind !== "trend-line" &&
+    drawing.kind !== "ray" &&
+    drawing.kind !== "extended-line"
+  ) {
+    return null;
+  }
+  const idxA = resolveDrawingLogicalIndexForTime(drawing.startTime, axisTimesSec);
+  const idxB = resolveDrawingLogicalIndexForTime(drawing.endTime, axisTimesSec);
+  const targetIdx =
+    targetLogicalIndex !== undefined && Number.isFinite(targetLogicalIndex)
+      ? targetLogicalIndex
+      : resolveDrawingLogicalIndexForTime(targetTimeSec, axisTimesSec);
+  if (idxA === null || idxB === null || targetIdx === null) {
+    return null;
+  }
+
+  const dIdx = idxB - idxA;
+  const eps = 1e-6;
+  if (drawing.kind === "trend-line") {
+    const lo = Math.min(idxA, idxB) - eps;
+    const hi = Math.max(idxA, idxB) + eps;
+    if (targetIdx < lo || targetIdx > hi) {
+      return null;
+    }
+  } else if (drawing.kind === "ray") {
+    if (dIdx >= 0 && targetIdx < idxA - eps) {
+      return null;
+    }
+    if (dIdx < 0 && targetIdx > idxA + eps) {
+      return null;
+    }
+  }
+
+  if (Math.abs(dIdx) < eps) {
+    return (drawing.startPrice + drawing.endPrice) * 0.5;
+  }
+  const slopePerBar = (drawing.endPrice - drawing.startPrice) / dIdx;
+  const price = drawing.startPrice + slopePerBar * (targetIdx - idxA);
+  return Number.isFinite(price) ? price : null;
+}

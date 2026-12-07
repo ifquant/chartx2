@@ -1711,7 +1711,9 @@
       const baseAnchor = nextBars[0]!.close;
       candleSeries.applyOptions({ baseValue: baseAnchor } as never);
     }
-    const didTailUpdateBars = !chartTypeSwitched && canTailUpdateSeries(lastAppliedBars, nextBars);
+    const forceFullPrecomputed = Boolean(model.precomputedMainSeries);
+    const didTailUpdateBars =
+      !chartTypeSwitched && !forceFullPrecomputed && canTailUpdateSeries(lastAppliedBars, nextBars);
     if (didTailUpdateBars) {
       const tail = nextBars[nextBars.length - 1]!;
       if (isLineSeries && !keepFullOhlcForPrecomputed) {
@@ -1746,7 +1748,7 @@
       if (!series) continue;
       const prevData = lastAppliedOverlayData[index] ?? null;
       if (prevData === line.data) continue;
-      if (canTailUpdateSeries(prevData, line.data)) {
+      if (!forceFullPrecomputed && canTailUpdateSeries(prevData, line.data)) {
         series.update(line.data[line.data.length - 1]!);
       } else {
         series.setData(line.data);
@@ -1756,7 +1758,7 @@
 
     const nextVolume = model.volume ?? [];
     if (volumeSeries !== null) {
-      if (canTailUpdateSeries(lastAppliedVolume, nextVolume)) {
+      if (!forceFullPrecomputed && canTailUpdateSeries(lastAppliedVolume, nextVolume)) {
         volumeSeries.update(nextVolume[nextVolume.length - 1]!);
       } else if (lastAppliedVolume !== nextVolume) {
         volumeSeries.setData(nextVolume);
@@ -1773,7 +1775,7 @@
           const prevData = lastAppliedIndicatorData[nextSeriesIndex] ?? null;
           const nextData = series.data as readonly { time: number; value: number }[];
           if (prevData !== nextData) {
-            if (canTailUpdateSeries(prevData, nextData)) {
+            if (!forceFullPrecomputed && canTailUpdateSeries(prevData, nextData)) {
               targetSeries.update(nextData[nextData.length - 1]! as never);
             } else {
               targetSeries.setData(nextData as never);

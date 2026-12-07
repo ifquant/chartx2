@@ -5,35 +5,74 @@ type AxisBar = {
   index: number;
 };
 
+export function resolveAxisLogicalIndexForTime(
+  time: number,
+  axisBars: readonly AxisBar[],
+): number | null {
+  const n = axisBars.length;
+  if (n === 0 || !Number.isFinite(time)) {
+    return null;
+  }
+  if (n === 1) {
+    return axisBars[0]!.index;
+  }
+  const first = axisBars[0]!;
+  const last = axisBars[n - 1]!;
+  if (time <= first.time) {
+    if (time === first.time) {
+      return first.index;
+    }
+    const step = Math.max(1, axisBars[1]!.time - first.time);
+    const indexStep = axisBars[1]!.index - first.index || 1;
+    return first.index + ((time - first.time) / step) * indexStep;
+  }
+  if (time >= last.time) {
+    if (time === last.time) {
+      return last.index;
+    }
+    // Median of up to last 16 positive deltas prevents overnight gaps from skewing extrapolation.
+    const deltas: number[] = [];
+    const startIdx = Math.max(1, n - 16);
+    for (let i = startIdx; i < n; i += 1) {
+      const d = axisBars[i]!.time - axisBars[i - 1]!.time;
+      if (d > 0) {
+        deltas.push(d);
+      }
+    }
+    deltas.sort((a, b) => a - b);
+    const step = deltas.length > 0 ? deltas[deltas.length >>> 1]! : 60;
+    return last.index + (time - last.time) / Math.max(1, step);
+  }
+
+  let lo = 0;
+  let hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (axisBars[mid]!.time <= time) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  const previous = axisBars[lo]!;
+  const next = axisBars[hi]!;
+  if (next.time <= previous.time) {
+    return previous.index;
+  }
+  const ratio = (time - previous.time) / (next.time - previous.time);
+  return previous.index + (next.index - previous.index) * ratio;
+}
+
 export function resolveDrawingTimeCoordinate(
   time: number,
   axisBars: readonly AxisBar[],
   timeScale: TimeScale,
 ): number {
-  if (axisBars.length === 0) {
+  const logical = resolveAxisLogicalIndexForTime(time, axisBars);
+  if (logical === null) {
     return 0;
   }
-  if (time <= axisBars[0]!.time) {
-    return timeScale.indexToCoordinate(axisBars[0]!.index as never);
-  }
-  if (time >= axisBars[axisBars.length - 1]!.time) {
-    return timeScale.indexToCoordinate(axisBars[axisBars.length - 1]!.index as never);
-  }
-
-  for (let index = 1; index < axisBars.length; index += 1) {
-    const previous = axisBars[index - 1]!;
-    const next = axisBars[index]!;
-    if (time <= next.time) {
-      if (next.time === previous.time) {
-        return timeScale.indexToCoordinate(previous.index as never);
-      }
-      const ratio = (time - previous.time) / (next.time - previous.time);
-      const logical = previous.index + (next.index - previous.index) * ratio;
-      return timeScale.logicalToCoordinate(logical as Logical);
-    }
-  }
-
-  return timeScale.indexToCoordinate(axisBars[axisBars.length - 1]!.index as never);
+  return timeScale.logicalToCoordinate(logical as Logical);
 }
 
 export function distanceToLineSegment(

@@ -1192,13 +1192,34 @@
     const tradeConnectors = model.tradeConnectors ?? [];
     const volumeProfile = model.volumeProfile ?? null;
     const footprintBars = model.footprintBars ?? [];
+    let vpChecksum = 2166136261;
+    if (volumeProfile) {
+      for (const bin of volumeProfile.bins) {
+        vpChecksum = Math.imul(vpChecksum ^ Math.round(bin.buyVolume * 10), 16777619) >>> 0;
+        vpChecksum = Math.imul(vpChecksum ^ Math.round(bin.sellVolume * 10), 16777619) >>> 0;
+        vpChecksum = Math.imul(vpChecksum ^ ((bin.isPoc ? 2 : 0) | (bin.inValueArea ? 1 : 0)), 16777619) >>> 0;
+      }
+    }
     const vpSig = volumeProfile
-      ? `${volumeProfile.id}:${volumeProfile.bins.length}:${volumeProfile.pocPrice}:${volumeProfile.vahPrice}:${volumeProfile.valPrice}:${volumeProfile.totalVolume}:${volumeProfile.side ?? "right"}`
+      ? `${volumeProfile.id}:${volumeProfile.bins.length}:${volumeProfile.pocPrice}:${volumeProfile.vahPrice}:${volumeProfile.valPrice}:${volumeProfile.totalVolume}:${volumeProfile.side ?? "right"}:${volumeProfile.basisLabel ?? ""}:${vpChecksum}`
       : "";
-    const fpSig =
-      footprintBars.length > 0
-        ? `${footprintBars.length}:${footprintBars[0]?.time}:${footprintBars.at(-1)?.time}:${footprintBars.at(-1)?.delta}:${footprintBars.at(-1)?.levels.length}`
-        : "";
+    // N-18: Hash per-bar imbalance counts and per-level flags so changing imbalance ratio
+    // (which leaves delta/levels.length unchanged) immediately invalidates Canvas cache.
+    let fpSig = "";
+    if (footprintBars.length > 0) {
+      let fpHash = 2166136261;
+      for (const bar of footprintBars) {
+        fpHash = Math.imul(fpHash ^ bar.time, 16777619) >>> 0;
+        fpHash = Math.imul(fpHash ^ Math.round(bar.delta * 10), 16777619) >>> 0;
+        fpHash = Math.imul(fpHash ^ ((bar.buyImbalanceCount << 8) ^ bar.sellImbalanceCount), 16777619) >>> 0;
+        for (const lvl of bar.levels) {
+          const imbCode = lvl.imbalance === "buy" ? 1 : lvl.imbalance === "sell" ? 2 : 0;
+          const pocBit = lvl.isPoc ? 4 : 0;
+          fpHash = Math.imul(fpHash ^ (imbCode | pocBit), 16777619) >>> 0;
+        }
+      }
+      fpSig = `${footprintBars.length}:${footprintBars[0]?.time}:${footprintBars.at(-1)?.time}:${fpHash}`;
+    }
     const sig = [
       bandFills.map((b) => `${b.id}:${b.upperColor ?? ""}:${b.lowerColor ?? ""}:${b.opacity ?? ""}:${b.data.length}:${b.data.at(-1)?.time ?? ""}:${b.data.at(-1)?.upper ?? ""}`).join(","),
       bgBands.map((b) => `${b.id}:${b.startTime}:${b.endTime}:${b.color}:${b.opacity ?? ""}`).join(","),

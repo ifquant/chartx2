@@ -9,7 +9,8 @@ type LayoutOptions = Required<NonNullable<PhaseOneChartOptions["layout"]>>;
 type CrosshairOptions = Required<NonNullable<PhaseOneChartOptions["crosshair"]>>;
 type DrawingMagnetSources = Required<NonNullable<NonNullable<PhaseOneChartOptions["drawings"]>["magnetSources"]>>;
 
-type DrawingOptions = Required<Omit<NonNullable<PhaseOneChartOptions["drawings"]>, "magnetSources">> & {
+type DrawingOptions = Required<Omit<NonNullable<PhaseOneChartOptions["drawings"]>, "magnetSources" | "magnetMode">> & {
+  magnetMode?: NonNullable<PhaseOneChartOptions["drawings"]>["magnetMode"];
   magnetSources: DrawingMagnetSources;
 };
 

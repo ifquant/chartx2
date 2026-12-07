@@ -70,10 +70,40 @@ export type PhaseOneReadoutDetail = {
 
 export type PhaseOneReadoutBody = Omit<PhaseOneReadoutDetail, "formatted">;
 
+export type PhaseOneDrawingLineStyle = "solid" | "dashed" | "dotted";
+
+export type PhaseOneDrawingShape =
+  | "trend-line"
+  | "ray"
+  | "extended-line"
+  | "vertical-line"
+  | "fib-retracement"
+  | "parallel-channel"
+  | "rectangle"
+  | "long-position"
+  | "short-position"
+  | "text-annotation";
+
+export type PhaseOneMagnetMode = "off" | "weak" | "strong";
+
+export type PhaseOneDrawingExtras = {
+  shape?: PhaseOneDrawingShape;
+  lineStyle?: PhaseOneDrawingLineStyle;
+  fillColor?: string;
+  locked?: boolean;
+  text?: string;
+  fibLevels?: readonly number[];
+  channelOffsetPrice?: number;
+  targetPrice?: number;
+  stopPrice?: number;
+  externalId?: string;
+};
+
 export type PhaseOnePriceLineOptions = {
   price?: number;
   color?: string;
   lineWidth?: number;
+  lineStyle?: PhaseOneDrawingLineStyle;
   title?: string;
 };
 
@@ -98,6 +128,8 @@ export type PhaseOneDrawingMagnetOverrides = {
 
 export type PhaseOneHorizontalLineDrawingOptions = PhaseOnePriceLineOptions & PhaseOneDrawingMagnetOverrides & {
   visible?: boolean;
+  locked?: boolean;
+  externalId?: string;
 };
 
 export type PhaseOneHorizontalLineDrawingApi = {
@@ -115,7 +147,7 @@ export type PhaseOneTrendLineDrawingOptions = {
   color?: string;
   lineWidth?: number;
   visible?: boolean;
-} & PhaseOneDrawingMagnetOverrides;
+} & PhaseOneDrawingMagnetOverrides & PhaseOneDrawingExtras;
 
 export type PhaseOneTrendLineDrawingApi = {
   applyOptions(options: PhaseOneTrendLineDrawingOptions): void;
@@ -129,10 +161,21 @@ export type PhaseOneSelectedDrawing =
       id: string;
       kind: "horizontal-line" | "trend-line";
       paneIndex: number;
+      externalId?: string;
     }
   | null;
 
 export type PhaseOneDrawingSelectionChangeHandler = (selection: PhaseOneSelectedDrawing) => void;
+
+export type PhaseOneDrawingMutationEvent = Readonly<{
+  type: "updated" | "removed";
+  id: string;
+  externalId?: string;
+  kind: "horizontal-line" | "trend-line";
+  snapshot: PhaseOneDrawingStateSnapshot | null;
+}>;
+
+export type PhaseOneDrawingMutationHandler = (event: PhaseOneDrawingMutationEvent) => void;
 
 export type PhaseOneSeriesMarkerPosition = "aboveBar" | "belowBar" | "inBar";
 export type PhaseOneSeriesMarkerShape = "circle" | "square" | "arrowUp" | "arrowDown";
@@ -203,6 +246,7 @@ export type PhaseOneChartOptions = {
   };
   drawings?: {
     magnetEnabled?: boolean;
+    magnetMode?: PhaseOneMagnetMode;
     magnetGuideVisible?: boolean;
     magnetLabelVisible?: boolean;
     magnetTolerancePx?: number;
@@ -626,12 +670,14 @@ export type PhaseOneChartStateSnapshot = {
     | {
         type: "horizontal-line";
         paneIndex: number;
-        options: Required<PhaseOneHorizontalLineDrawingOptions>;
+        options: Required<Omit<PhaseOneHorizontalLineDrawingOptions, "lineStyle" | "locked" | "externalId">> &
+          Pick<PhaseOneHorizontalLineDrawingOptions, "lineStyle" | "locked" | "externalId">;
       }
     | {
         type: "trend-line";
         paneIndex: number;
-        options: Required<PhaseOneTrendLineDrawingOptions>;
+        options: Required<Omit<PhaseOneTrendLineDrawingOptions, keyof PhaseOneDrawingExtras>> &
+          PhaseOneDrawingExtras;
       }
   >;
 };
@@ -722,6 +768,8 @@ export type PhaseOneChartApi = {
   clearSelectedDrawing(): void;
   subscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
   unsubscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
+  subscribeDrawingMutation?(handler: PhaseOneDrawingMutationHandler): void;
+  unsubscribeDrawingMutation?(handler: PhaseOneDrawingMutationHandler): void;
   panes(): readonly PhaseOnePaneApi[];
   addPane(options?: PhaseOnePaneOptions): PhaseOnePaneApi;
   removePane(pane: PhaseOnePaneApi): void;

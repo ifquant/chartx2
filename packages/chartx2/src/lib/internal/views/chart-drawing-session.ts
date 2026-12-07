@@ -7,6 +7,8 @@ type DrawingLike<Api> = {
   kind: "horizontal-line" | "trend-line";
   paneId: string;
   visible: boolean;
+  locked?: boolean;
+  externalId?: string;
   api: Api;
 };
 
@@ -41,6 +43,7 @@ export function buildSelectedDrawingState<Drawing extends DrawingLike<unknown>>(
     id: drawing.id,
     kind: drawing.kind,
     paneIndex: drawing.paneId === "primary" ? 0 : deps.getPaneIndex(drawing.paneId),
+    ...(drawing.externalId !== undefined ? { externalId: drawing.externalId } : {}),
   };
 }
 
@@ -108,6 +111,9 @@ export function removeSelectedDrawing<Drawing extends DrawingLike<unknown>>(
   if (drawing === undefined) {
     params.clearSelection(false);
     params.render();
+    return;
+  }
+  if (drawing.locked === true) {
     return;
   }
 

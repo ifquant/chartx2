@@ -6,6 +6,8 @@ import type {
   PhaseOneChartTypeChangeHandler,
   PhaseOneClickHandler,
   PhaseOneCrosshairMoveHandler,
+  PhaseOneDrawingMutationEvent,
+  PhaseOneDrawingMutationHandler,
   PhaseOneDrawingSelectionChangeHandler,
   PhaseOneMarkerGeometryHandler,
   PhaseOneMarkerGeometrySnapshot,
@@ -26,6 +28,7 @@ export function createChartHandlerRegistry() {
   const crosshairMoveHandlers = new Set<PhaseOneCrosshairMoveHandler>();
   const clickHandlers = new Set<PhaseOneClickHandler>();
   const drawingSelectionHandlers = new Set<PhaseOneDrawingSelectionChangeHandler>();
+  const drawingMutationHandlers = new Set<PhaseOneDrawingMutationHandler>();
   const paneEventHandlers = new Set<PhaseOnePaneEventHandler>();
   const chartTypeChangeHandlers = new Set<PhaseOneChartTypeChangeHandler>();
   const markerGeometryHandlers = new Set<PhaseOneMarkerGeometryHandler>();
@@ -50,6 +53,15 @@ export function createChartHandlerRegistry() {
     },
     unsubscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void {
       unsubscribePublicHandler(drawingSelectionHandlers, handler);
+    },
+    subscribeDrawingMutation(handler: PhaseOneDrawingMutationHandler): void {
+      subscribePublicHandler(drawingMutationHandlers, handler);
+    },
+    unsubscribeDrawingMutation(handler: PhaseOneDrawingMutationHandler): void {
+      unsubscribePublicHandler(drawingMutationHandlers, handler);
+    },
+    emitDrawingMutation(event: PhaseOneDrawingMutationEvent): void {
+      for (const handler of drawingMutationHandlers) handler(event);
     },
     subscribePaneEvents(handler: PhaseOnePaneEventHandler): void {
       subscribePublicHandler(paneEventHandlers, handler);
@@ -158,6 +170,7 @@ export function createChartHandlerRegistry() {
       crosshairMoveHandlers.clear();
       clickHandlers.clear();
       drawingSelectionHandlers.clear();
+      drawingMutationHandlers.clear();
       paneEventHandlers.clear();
       chartTypeChangeHandlers.clear();
       markerGeometryHandlers.clear();

@@ -6,6 +6,7 @@ export type DrawingValidationTarget =
     }
   | {
       kind: "trend-line";
+      shape?: string;
       startTime: number;
       startPrice: number;
       endTime: number;
@@ -41,6 +42,15 @@ export const DRAWING_VALIDATORS: DrawingValidatorRegistry = {
     }
     if (!Number.isFinite(target.lineWidth) || target.lineWidth < 1) {
       throw new Error("chartx phase-one trend-line lineWidth must be at least 1");
+    }
+    if (target.shape === "vertical-line" || target.shape === "text-annotation") {
+      return;
+    }
+    if (
+      target.shape !== undefined &&
+      target.shape !== "trend-line"
+    ) {
+      return;
     }
     if (target.startTime === target.endTime && target.startPrice === target.endPrice) {
       throw new Error("chartx phase-one trend-line endpoints must not overlap");

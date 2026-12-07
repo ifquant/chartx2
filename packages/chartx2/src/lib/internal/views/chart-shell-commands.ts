@@ -13,6 +13,7 @@ export function applyChartOptions(
     ): void;
     setDrawingOption<K extends
       | "magnetEnabled"
+      | "magnetMode"
       | "magnetGuideVisible"
       | "magnetLabelVisible"
       | "magnetTolerancePx"
@@ -22,9 +23,13 @@ export function applyChartOptions(
       | "timeMagnetLabelVisible"
       | "timeMagnetTolerancePx">(
       key: K,
-      value: K extends "magnetTolerancePx" | "timeMagnetTolerancePx" ? number : K extends "timeMagnetPolicy"
-        ? "nearest" | "previous" | "next"
-        : boolean,
+      value: K extends "magnetTolerancePx" | "timeMagnetTolerancePx"
+        ? number
+        : K extends "timeMagnetPolicy"
+          ? "nearest" | "previous" | "next"
+          : K extends "magnetMode"
+            ? "off" | "weak" | "strong"
+            : boolean,
     ): void;
     setDrawingMagnetSource<K extends keyof NonNullable<NonNullable<PhaseOneChartOptions["drawings"]>["magnetSources"]>>(
       key: K,
@@ -63,6 +68,11 @@ export function applyChartOptions(
   if (options.crosshair?.lineColor !== undefined) deps.setCrosshairOption("lineColor", options.crosshair.lineColor);
   if (options.crosshair?.pointColor !== undefined) deps.setCrosshairOption("pointColor", options.crosshair.pointColor);
 
+  if (options.drawings?.magnetMode !== undefined) {
+    deps.setDrawingOption("magnetMode", options.drawings.magnetMode);
+    deps.setDrawingOption("magnetEnabled", options.drawings.magnetMode !== "off");
+    if (options.drawings.magnetMode === "off") deps.clearDrawingSnapGuide();
+  }
   if (options.drawings?.magnetEnabled !== undefined) {
     deps.setDrawingOption("magnetEnabled", options.drawings.magnetEnabled);
     if (!options.drawings.magnetEnabled) deps.clearDrawingSnapGuide();

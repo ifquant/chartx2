@@ -7,19 +7,30 @@
     type PhaseOneChartApi,
     type PhaseOneClickEvent,
     type PhaseOneCrosshairMoveEvent,
+    type PhaseOneDrawingLineStyle,
+    type PhaseOneDrawingMutationEvent,
     type PhaseOneHistogramSeriesApi,
     type PhaseOneHorizontalLineDrawingApi,
     type PhaseOneLineSeriesApi,
+    type PhaseOneMagnetMode,
     type PhaseOneMainChartType,
     type PhaseOneMainSeriesApi,
     type PhaseOneMarkerGeometrySnapshot,
+    type PhaseOnePaneEvent,
     type PhaseOnePriceLineApi,
     type PhaseOnePriceScaleMode,
     type PhaseOnePriceScaleState,
+    type PhaseOneSelectedDrawing,
     type PhaseOneTrendLineDrawingApi,
     type PhaseOneVolumeData,
     type PhaseOneVolumeSeriesApi,
   } from "../public/market";
+  import {
+    applyDrawingSnapshotToSurfaceDrawing,
+    buildEngineDrawingSpecFromSurface,
+    cloneSurfaceDrawing,
+    computeSurfaceDrawingsSignature,
+  } from "../internal/views/market-chart-drawing-sync";
   import {
     formatPriceAxisLabel,
     formatTimeAxisLabel,
@@ -49,6 +60,7 @@
     resolvePhaseOneMarketChartSurfaceMarkers,
     resolvePhaseOneMarketChartVirtualRange,
     type PhaseOneMarketChartClickEvent,
+    type PhaseOneMarketChartDrawing,
     type PhaseOneMarketChartPriceActionEvent,
     type PhaseOneMarketChartPriceActionKind,
     type PhaseOneMarketChartPriceScaleState,
@@ -108,8 +120,17 @@
     onPriceAction?: (event: PhaseOneMarketChartPriceActionEvent) => void;
     onPriceScaleStateChange?: (state: PhaseOneMarketChartPriceScaleState) => void;
     onDisplayOptionToggle?: (option: "sessionBreaks" | "countdown", value: boolean) => void;
+    onDrawingChange?: (drawing: PhaseOneMarketChartDrawing) => void;
+    onDrawingRemove?: (drawingId: string) => void;
+    onDrawingCreate?: (drawing: PhaseOneMarketChartDrawing) => void;
+    selectedDrawingId?: string | null;
+    onDrawingSelect?: (drawingId: string | null) => void;
+    onIndicatorPaneReorder?: (orderedPaneIds: readonly string[]) => void;
+    onIndicatorPaneRemove?: (paneId: string) => void;
     showPriceAxisQuickControls?: boolean;
     showPriceAxisPlusButton?: boolean;
+    showDrawingToolbar?: boolean;
+    showPaneControls?: boolean;
     enableContextMenu?: boolean;
     readoutActions?: Snippet;
     rightDock?: Snippet;
@@ -138,8 +159,17 @@
     onPriceAction,
     onPriceScaleStateChange,
     onDisplayOptionToggle,
+    onDrawingChange,
+    onDrawingRemove,
+    onDrawingCreate,
+    selectedDrawingId,
+    onDrawingSelect,
+    onIndicatorPaneReorder,
+    onIndicatorPaneRemove,
     showPriceAxisQuickControls = true,
     showPriceAxisPlusButton = true,
+    showDrawingToolbar = true,
+    showPaneControls = true,
     enableContextMenu = true,
     readoutActions,
     rightDock,
@@ -160,8 +190,45 @@
   let volumeSeries: PhaseOneVolumeSeriesApi | null = null;
   let indicatorSeries = $state<Array<PhaseOneVolumeSeriesApi | PhaseOneHistogramSeriesApi | PhaseOneLineSeriesApi>>([]);
   let activePriceLineHandles: PhaseOnePriceLineApi[] = [];
-  let activeDrawingHandles: Array<PhaseOneHorizontalLineDrawingApi | PhaseOneTrendLineDrawingApi> = [];
+  let activeDrawingHandlesById = new Map<
+    string,
+    {
+      engineKind: "horizontal-line" | "trend-line";
+      handle: PhaseOneHorizontalLineDrawingApi | PhaseOneTrendLineDrawingApi;
+    }
+  >();
   let teardownCrosshair: (() => void) | null = null;
+  const DRAWING_PALETTE = [
+    "#f59e0b",
+    "#38bdf8",
+    "#22c55e",
+    "#ef4444",
+    "#a855f7",
+    "#e2e8f0",
+  ] as const;
+  const DRAWING_WIDTHS = [1, 2, 3, 4] as const;
+  const DRAWING_STYLES: readonly PhaseOneDrawingLineStyle[] = ["solid", "dashed", "dotted"];
+  let selectedDrawingExternalId = $state<string | null>(null);
+  let lastAppliedSelectedDrawingProp: string | null | undefined = undefined;
+  let lastAppliedMagnetMode: PhaseOneMagnetMode | undefined = undefined;
+  let lastClickModifiers: { shiftKey: boolean; ctrlOrMetaKey: boolean } = {
+    shiftKey: false,
+    ctrlOrMetaKey: false,
+  };
+  let localIndicatorPaneOrder = $state<string[] | null>(null);
+  let collapsedPaneKeys = $state<Record<string, boolean>>({});
+  let maximizedPaneKey = $state<string | null>(null);
+  let paneOverlayFrames = $state<
+    Array<{
+      key: string;
+      kind: "primary" | "volume" | "indicator";
+      title: string;
+      top: number;
+      height: number;
+      indicatorIndex: number;
+      indicatorCount: number;
+    }>
+  >([]);
   let mounted = false;
   let visualTheme = $state<ChartxVisualTheme>(DEFAULT_CHARTX_VISUAL_THEME);
   const visualMessages = $derived(resolveChartxMessages(locale, messages));
@@ -245,6 +312,268 @@
   const effectiveSessionBreaks = $derived(localSessionBreaksOverride ?? (model.showSessionBreaks ?? false));
   const effectiveCountdown = $derived(localCountdownOverride ?? (model.showCountdown ?? false));
   const effectiveLastPriceLine = $derived(model.showLastPriceLine ?? true);
+  const selectedDrawing = $derived.by(() => {
+    if (selectedDrawingExternalId === null) {
+      return null;
+    }
+    const found = (model.drawings ?? []).find((drawing) => drawing.id === selectedDrawingExternalId);
+    if (found === undefined || found.visible === false) {
+      return null;
+    }
+    return found;
+  });
+  const orderedIndicatorPanes = $derived.by(() => {
+    const raw = resolvePhaseOneMarketChartIndicatorPanes(model);
+    if (onIndicatorPaneReorder !== undefined || localIndicatorPaneOrder === null) {
+      return raw;
+    }
+    const orderMap = new Map(localIndicatorPaneOrder.map((id, idx) => [id, idx]));
+    return [...raw].sort((left, right) => {
+      const a = orderMap.get(left.id) ?? 999;
+      const b = orderMap.get(right.id) ?? 999;
+      return a - b;
+    });
+  });
+  const hasRawVolumePane = $derived.by(() => {
+    const mode = resolvePhaseOneMarketChartDisplayMode(model);
+    if (mode === "intraday-timeshare") {
+      return (model.intradayTimeshare?.points ?? []).some((point) => point.volume !== undefined);
+    }
+    return (model.volume?.length ?? 0) > 0;
+  });
+  const totalConfiguredPaneCount = $derived(
+    1 + (hasRawVolumePane ? 1 : 0) + orderedIndicatorPanes.length,
+  );
+  const collapsedPanesSummary = $derived.by(() => {
+    const items: Array<{ key: string; title: string; kind: "volume" | "indicator" }> = [];
+    if (hasRawVolumePane) {
+      const hiddenByCollapse = Boolean(collapsedPaneKeys["__volume__"]);
+      const hiddenByMaximize = maximizedPaneKey !== null && maximizedPaneKey !== "__volume__";
+      if (hiddenByCollapse || hiddenByMaximize) {
+        items.push({ key: "__volume__", title: "VOL", kind: "volume" });
+      }
+    }
+    for (const pane of orderedIndicatorPanes) {
+      const hiddenByCollapse = Boolean(collapsedPaneKeys[pane.id]);
+      const hiddenByMaximize = maximizedPaneKey !== null && maximizedPaneKey !== pane.id;
+      if (hiddenByCollapse || hiddenByMaximize) {
+        items.push({ key: pane.id, title: pane.title || pane.id, kind: "indicator" });
+      }
+    }
+    return items;
+  });
+
+  function resolveEffectiveVolumeVisible(): boolean {
+    if (!hasRawVolumePane) {
+      return false;
+    }
+    if (collapsedPaneKeys["__volume__"]) {
+      return false;
+    }
+    if (maximizedPaneKey !== null && maximizedPaneKey !== "__volume__") {
+      return false;
+    }
+    return true;
+  }
+
+  function resolveEffectiveIndicatorPanes() {
+    const hostHeight = canvasHost?.clientHeight ?? 480;
+    const maxPaneHeight = Math.max(220, Math.round(hostHeight - 190));
+    return orderedIndicatorPanes
+      .filter((pane) => {
+        if (collapsedPaneKeys[pane.id]) {
+          return false;
+        }
+        if (maximizedPaneKey !== null && maximizedPaneKey !== pane.id) {
+          return false;
+        }
+        return true;
+      })
+      .map((pane) => ({
+        ...pane,
+        height: maximizedPaneKey === pane.id ? maxPaneHeight : pane.height,
+      }));
+  }
+
+  function refreshPaneOverlayFrames(): void {
+    if (chart === null) {
+      paneOverlayFrames = [];
+      return;
+    }
+    const panes = chart.panes();
+    const plotTop = model.chartOptions?.layout?.plotInsets?.top ?? 12;
+    const paneGap = model.chartOptions?.layout?.paneGap ?? 1;
+    const volumeRendered = resolveEffectiveVolumeVisible();
+    const renderedIndicators = resolveEffectiveIndicatorPanes();
+    const allIndicators = orderedIndicatorPanes;
+    const nextFrames: typeof paneOverlayFrames = [];
+    let currentTop = plotTop;
+    for (let idx = 0; idx < panes.length; idx += 1) {
+      const height = panes[idx]!.getHeight();
+      if (idx === 0) {
+        nextFrames.push({
+          key: "primary",
+          kind: "primary",
+          title: model.symbol,
+          top: currentTop,
+          height,
+          indicatorIndex: -1,
+          indicatorCount: allIndicators.length,
+        });
+      } else if (volumeRendered && idx === 1) {
+        nextFrames.push({
+          key: "__volume__",
+          kind: "volume",
+          title: "VOL",
+          top: currentTop,
+          height,
+          indicatorIndex: -1,
+          indicatorCount: allIndicators.length,
+        });
+      } else {
+        const indIdx = idx - (volumeRendered ? 2 : 1);
+        const indPane = renderedIndicators[indIdx];
+        if (indPane !== undefined) {
+          const globalIndIndex = allIndicators.findIndex((candidate) => candidate.id === indPane.id);
+          nextFrames.push({
+            key: indPane.id,
+            kind: "indicator",
+            title: indPane.title || indPane.id,
+            top: currentTop,
+            height,
+            indicatorIndex: globalIndIndex,
+            indicatorCount: allIndicators.length,
+          });
+        }
+      }
+      currentTop += height + paneGap;
+    }
+    paneOverlayFrames = nextFrames;
+  }
+
+  function togglePaneCollapse(paneKey: string): void {
+    if (maximizedPaneKey === paneKey) {
+      maximizedPaneKey = null;
+    }
+    const currentlyCollapsed = Boolean(collapsedPaneKeys[paneKey]);
+    collapsedPaneKeys = {
+      ...collapsedPaneKeys,
+      [paneKey]: !currentlyCollapsed,
+    };
+  }
+
+  function togglePaneMaximize(paneKey: string): void {
+    if (maximizedPaneKey === paneKey) {
+      maximizedPaneKey = null;
+      return;
+    }
+    if (collapsedPaneKeys[paneKey]) {
+      const next = { ...collapsedPaneKeys };
+      delete next[paneKey];
+      collapsedPaneKeys = next;
+    }
+    maximizedPaneKey = paneKey;
+  }
+
+  function restorePaneFromStrip(paneKey: string): void {
+    if (maximizedPaneKey !== null) {
+      maximizedPaneKey = null;
+    }
+    if (collapsedPaneKeys[paneKey]) {
+      const next = { ...collapsedPaneKeys };
+      delete next[paneKey];
+      collapsedPaneKeys = next;
+    }
+  }
+
+  function moveIndicatorPane(paneId: string, direction: -1 | 1): void {
+    const ids = orderedIndicatorPanes.map((pane) => pane.id);
+    const index = ids.indexOf(paneId);
+    const targetIndex = index + direction;
+    if (index === -1 || targetIndex < 0 || targetIndex >= ids.length) {
+      return;
+    }
+    const nextIds = [...ids];
+    const [moved] = nextIds.splice(index, 1);
+    nextIds.splice(targetIndex, 0, moved!);
+    if (onIndicatorPaneReorder !== undefined) {
+      onIndicatorPaneReorder(nextIds);
+    } else {
+      localIndicatorPaneOrder = nextIds;
+    }
+  }
+
+  function removeIndicatorPane(paneId: string): void {
+    if (maximizedPaneKey === paneId) {
+      maximizedPaneKey = null;
+    }
+    if (collapsedPaneKeys[paneId]) {
+      const next = { ...collapsedPaneKeys };
+      delete next[paneId];
+      collapsedPaneKeys = next;
+    }
+    onIndicatorPaneRemove?.(paneId);
+  }
+
+  function mutateSelectedDrawing(
+    patch: Partial<{
+      color: string;
+      lineWidth: number;
+      lineStyle: PhaseOneDrawingLineStyle;
+      locked: boolean;
+      visible: boolean;
+      text: string;
+    }>,
+  ): void {
+    const current = selectedDrawing;
+    if (current === null) {
+      return;
+    }
+    const nextDrawing = {
+      ...current,
+      ...patch,
+    } as PhaseOneMarketChartDrawing;
+    const entry = activeDrawingHandlesById.get(current.id);
+    if (entry !== undefined) {
+      const fallbackPrice =
+        model.bars.at(-1)?.close ?? model.intradayTimeshare?.points.at(-1)?.price ?? 0;
+      const spec = buildEngineDrawingSpecFromSurface(nextDrawing, fallbackPrice, {
+        primary: visualTheme.colors.primarySeries,
+        secondary: visualTheme.colors.secondarySeries,
+      });
+      entry.handle.applyOptions(spec.options as never);
+    }
+    if (patch.visible === false) {
+      selectedDrawingExternalId = null;
+    }
+    onDrawingChange?.(nextDrawing);
+  }
+
+  function cloneSelectedDrawing(): void {
+    const current = selectedDrawing;
+    if (current === null) {
+      return;
+    }
+    const lastPrice = model.bars.at(-1)?.close ?? model.intradayTimeshare?.points.at(-1)?.price ?? 100;
+    const offset = Math.max(0.5, Number((Math.abs(lastPrice) * 0.008).toFixed(2)));
+    const nextId = `${current.id}-copy-${Date.now().toString(36)}`;
+    const cloned = cloneSurfaceDrawing(current, nextId, offset);
+    onDrawingCreate?.(cloned);
+  }
+
+  function deleteSelectedDrawing(): void {
+    const current = selectedDrawing;
+    if (current === null || current.locked) {
+      return;
+    }
+    const entry = activeDrawingHandlesById.get(current.id);
+    if (entry !== undefined) {
+      entry.handle.remove();
+      activeDrawingHandlesById.delete(current.id);
+    }
+    selectedDrawingExternalId = null;
+    onDrawingRemove?.(current.id);
+  }
 
   function isLineLikeChartType(chartType: PhaseOneMainChartType): boolean {
     return (
@@ -516,7 +845,10 @@
     volumeSeries = null;
     indicatorSeries = [];
     activePriceLineHandles = [];
-    activeDrawingHandles = [];
+    activeDrawingHandlesById.clear();
+    selectedDrawingExternalId = null;
+    lastAppliedSelectedDrawingProp = undefined;
+    paneOverlayFrames = [];
     activeGenerationAxisReady = false;
     lastMainSeriesTitle = "";
     lastAppliedBars = null;
@@ -526,6 +858,7 @@
     lastAppliedMarkersSignature = null;
     lastAppliedPriceLinesSignature = null;
     lastAppliedDrawingsSignature = null;
+    lastAppliedMagnetMode = undefined;
     lastAppliedPriceFormatter = undefined;
     lastAppliedVisiblePriceRangeKey = null;
     lastAppliedTimeFormatter = undefined;
@@ -536,53 +869,72 @@
   }
 
   function clearActiveDrawings(): void {
-    for (const handle of activeDrawingHandles) {
-      handle.remove();
+    for (const entry of activeDrawingHandlesById.values()) {
+      entry.handle.remove();
     }
-    activeDrawingHandles = [];
+    activeDrawingHandlesById.clear();
+  }
+
+  function applyModelMagnetMode(): void {
+    if (chart === null || model.magnetMode === undefined) {
+      return;
+    }
+    if (model.magnetMode === lastAppliedMagnetMode) {
+      return;
+    }
+    lastAppliedMagnetMode = model.magnetMode;
+    chart.applyOptions({
+      drawings: {
+        magnetMode: model.magnetMode,
+        magnetEnabled: model.magnetMode !== "off",
+      },
+    });
   }
 
   function syncDrawings(): void {
     const drawings = resolvePhaseOneMarketChartDrawings(model);
-    const signature = drawings
-      .map((drawing) =>
-        drawing.kind === "horizontal-line"
-          ? `h:${drawing.price}:${drawing.title ?? ""}:${drawing.color ?? ""}:${drawing.lineWidth ?? ""}`
-          : `t:${drawing.startTime}:${drawing.startPrice}:${drawing.endTime}:${drawing.endPrice}:${drawing.color ?? ""}:${drawing.lineWidth ?? ""}`,
-      )
-      .join("|");
+    const signature = computeSurfaceDrawingsSignature(drawings);
     if (signature === lastAppliedDrawingsSignature) {
       return;
     }
     lastAppliedDrawingsSignature = signature;
-    clearActiveDrawings();
     if (chart === null) {
+      clearActiveDrawings();
       return;
     }
-    for (const drawing of drawings) {
-      if (drawing.kind === "horizontal-line") {
-        activeDrawingHandles.push(
-          chart.addHorizontalLineDrawing(undefined, {
-            price: drawing.price,
-            title: drawing.title,
-            color: drawing.color ?? visualTheme.colors.primarySeries,
-            lineWidth: drawing.lineWidth ?? 1,
-            visible: true,
-          }),
-        );
-      } else {
-        activeDrawingHandles.push(
-          chart.addTrendLineDrawing(undefined, {
-            startTime: drawing.startTime,
-            startPrice: drawing.startPrice,
-            endTime: drawing.endTime,
-            endPrice: drawing.endPrice,
-            color: drawing.color ?? visualTheme.colors.secondarySeries,
-            lineWidth: drawing.lineWidth ?? 1,
-            visible: true,
-          }),
-        );
+    const fallbackPrice =
+      model.bars.at(-1)?.close ?? model.intradayTimeshare?.points.at(-1)?.price ?? 0;
+    const nextIds = new Set(drawings.map((drawing) => drawing.id));
+    for (const [id, entry] of [...activeDrawingHandlesById.entries()]) {
+      if (!nextIds.has(id)) {
+        entry.handle.remove();
+        activeDrawingHandlesById.delete(id);
       }
+    }
+    for (const drawing of drawings) {
+      const spec = buildEngineDrawingSpecFromSurface(drawing, fallbackPrice, {
+        primary: visualTheme.colors.primarySeries,
+        secondary: visualTheme.colors.secondarySeries,
+      });
+      const existing = activeDrawingHandlesById.get(drawing.id);
+      if (existing !== undefined && existing.engineKind === spec.engineKind) {
+        existing.handle.applyOptions(spec.options as never);
+        continue;
+      }
+      if (existing !== undefined) {
+        existing.handle.remove();
+        activeDrawingHandlesById.delete(drawing.id);
+      }
+      if (spec.engineKind === "horizontal-line") {
+        const handle = chart.addHorizontalLineDrawing(undefined, spec.options);
+        activeDrawingHandlesById.set(drawing.id, { engineKind: "horizontal-line", handle });
+      } else {
+        const handle = chart.addTrendLineDrawing(undefined, spec.options);
+        activeDrawingHandlesById.set(drawing.id, { engineKind: "trend-line", handle });
+      }
+    }
+    if (selectedDrawingExternalId !== null && !activeDrawingHandlesById.has(selectedDrawingExternalId)) {
+      selectedDrawingExternalId = null;
     }
   }
 
@@ -734,6 +1086,7 @@
     const height = Math.max(0, Math.floor(canvasHost.clientHeight));
     if (width > 0 && height > 0) {
       chart.resize(width, height);
+      refreshPaneOverlayFrames();
     }
   }
 
@@ -940,6 +1293,17 @@
     closeFloatingMenus();
     canvasHost?.focus({ preventScroll: true });
     startVirtualRangeMonitor();
+  }
+
+  function handleCanvasHostPointerUp(): void {
+    refreshPaneOverlayFrames();
+  }
+
+  function handleCanvasHostClickCapture(event: MouseEvent): void {
+    lastClickModifiers = {
+      shiftKey: Boolean(event.shiftKey),
+      ctrlOrMetaKey: Boolean(event.ctrlKey || event.metaKey),
+    };
   }
 
   function handleCanvasHostWheel(event: WheelEvent): void {
@@ -1323,7 +1687,7 @@
       lastAppliedVolume = nextVolume;
     }
 
-    const indicatorPanes = resolvePhaseOneMarketChartIndicatorPanes(model);
+    const indicatorPanes = resolveEffectiveIndicatorPanes();
     let nextSeriesIndex = 0;
     for (const pane of indicatorPanes) {
       for (const series of pane.series) {
@@ -1418,6 +1782,12 @@
     applyModelPriceScale();
     applyModelTimeFormatter();
     applyModelDisplayOptions();
+    applyModelMagnetMode();
+
+    const effectiveVolumeVisible = resolveEffectiveVolumeVisible();
+    const volumePaneHeight = maximizedPaneKey === "__volume__"
+      ? Math.max(220, Math.round((canvasHost?.clientHeight ?? 480) - 190))
+      : 112;
 
     if (resolvePhaseOneMarketChartDisplayMode(model) === "intraday-timeshare") {
       lastAppliedChartType = "candlestick";
@@ -1447,8 +1817,8 @@
         });
       }
 
-      if (points.some((point) => point.volume !== undefined)) {
-        const volumePane = chart.addPane({ height: 112 });
+      if (effectiveVolumeVisible) {
+        const volumePane = chart.addPane({ height: volumePaneHeight });
         volumeSeries = chart.addVolumeSeries({ pane: volumePane });
         volumeSeries.applyOptions({ title: "VOL" });
       }
@@ -1476,14 +1846,14 @@
       }
       overlaySeries = nextOverlaySeries;
 
-      if ((model.volume?.length ?? 0) > 0) {
-        const volumePane = chart.addPane({ height: 112 });
+      if (effectiveVolumeVisible) {
+        const volumePane = chart.addPane({ height: volumePaneHeight });
         volumeSeries = chart.addVolumeSeries({ pane: volumePane });
         volumeSeries.applyOptions({ title: "VOL" });
       }
 
       const nextIndicatorSeries: Array<PhaseOneVolumeSeriesApi | PhaseOneHistogramSeriesApi | PhaseOneLineSeriesApi> = [];
-      for (const pane of resolvePhaseOneMarketChartIndicatorPanes(model)) {
+      for (const pane of resolveEffectiveIndicatorPanes()) {
         const chartPane = chart.addPane({ height: pane.height });
         for (const series of pane.series) {
           if (series.kind === "volume") {
@@ -1522,12 +1892,16 @@
     };
     const handleClick = (event: PhaseOneClickEvent) => {
       closeFloatingMenus();
+      const modifiers = lastClickModifiers;
+      lastClickModifiers = { shiftKey: false, ctrlOrMetaKey: false };
       onChartClick?.(
         Object.freeze({
           time: event.time,
           price: event.price,
           close: event.close,
           paneIndex: event.paneIndex,
+          shiftKey: modifiers.shiftKey,
+          ctrlOrMetaKey: modifiers.ctrlOrMetaKey,
         }),
       );
     };
@@ -1538,14 +1912,51 @@
       priceScaleState = nextState;
       onPriceScaleStateChange?.(nextState);
     };
+    const handleDrawingSelectionChange = (selection: PhaseOneSelectedDrawing) => {
+      const nextId = selection?.externalId ?? null;
+      selectedDrawingExternalId = nextId;
+      lastAppliedSelectedDrawingProp = nextId;
+      onDrawingSelect?.(nextId);
+    };
+    const handleDrawingMutation = (event: PhaseOneDrawingMutationEvent) => {
+      const extId = event.externalId;
+      if (!extId) {
+        return;
+      }
+      if (event.type === "removed") {
+        activeDrawingHandlesById.delete(extId);
+        if (selectedDrawingExternalId === extId) {
+          selectedDrawingExternalId = null;
+        }
+        onDrawingRemove?.(extId);
+        return;
+      }
+      if (event.type === "updated" && event.snapshot !== null) {
+        const existing = (model.drawings ?? []).find((candidate) => candidate.id === extId);
+        if (existing === undefined) {
+          return;
+        }
+        const updated = applyDrawingSnapshotToSurfaceDrawing(existing, event.snapshot);
+        onDrawingChange?.(updated);
+      }
+    };
+    const handlePaneEvent = (_event: PhaseOnePaneEvent) => {
+      refreshPaneOverlayFrames();
+    };
     chart.subscribeCrosshairMove(handleCrosshair);
     chart.subscribeClick(handleClick);
     chart.subscribeMarkerGeometry(handleMarkerGeometry);
+    chart.subscribeDrawingSelectionChange(handleDrawingSelectionChange);
+    chart.subscribeDrawingMutation?.(handleDrawingMutation);
+    chart.subscribePaneEvents(handlePaneEvent);
     chart.priceScale().subscribeChange?.(handlePriceScaleChange);
     teardownCrosshair = () => {
       chart?.unsubscribeCrosshairMove(handleCrosshair);
       chart?.unsubscribeClick(handleClick);
       chart?.unsubscribeMarkerGeometry(handleMarkerGeometry);
+      chart?.unsubscribeDrawingSelectionChange(handleDrawingSelectionChange);
+      chart?.unsubscribeDrawingMutation?.(handleDrawingMutation);
+      chart?.unsubscribePaneEvents(handlePaneEvent);
       chart?.priceScale().unsubscribeChange?.(handlePriceScaleChange);
       teardownCrosshair = null;
     };
@@ -1583,8 +1994,32 @@
       priceScaleState = currentScale;
     }
     resizeChart();
+    refreshPaneOverlayFrames();
     publishReadyMountLifecycleGeneration();
   }
+
+  $effect(() => {
+    const requestedId = selectedDrawingId;
+    if (!mounted || chart === null || requestedId === undefined) {
+      return;
+    }
+    if (requestedId === lastAppliedSelectedDrawingProp) {
+      return;
+    }
+    lastAppliedSelectedDrawingProp = requestedId;
+    if (requestedId === untrack(() => selectedDrawingExternalId)) {
+      return;
+    }
+    if (requestedId === null) {
+      chart.clearSelectedDrawing();
+      selectedDrawingExternalId = null;
+      return;
+    }
+    const entry = activeDrawingHandlesById.get(requestedId);
+    if (entry !== undefined) {
+      entry.handle.select();
+    }
+  });
 
   $effect(() => {
     const nextRevision = theme?.revision ?? themeRevision;
@@ -1600,18 +2035,15 @@
   $effect(() => {
     const nextDisplayMode = resolvePhaseOneMarketChartDisplayMode(model);
     const timesharePoints = model.intradayTimeshare?.points ?? [];
-    const nextVolumeMode =
-      nextDisplayMode === "intraday-timeshare"
-        ? timesharePoints.some((point) => point.volume !== undefined)
-        : (model.volume?.length ?? 0) > 0;
+    const nextVolumeMode = resolveEffectiveVolumeVisible();
     const nextOverlaySignature = resolveOverlaySignature();
     const nextTimeshareAverageMode =
       nextDisplayMode === "intraday-timeshare" && timesharePoints.some((point) => point.averagePrice !== undefined);
     const nextBaselineMode =
       nextDisplayMode === "intraday-timeshare" && model.intradayTimeshare?.previousClose !== undefined;
-    const nextIndicatorSignature = resolvePhaseOneMarketChartIndicatorPanes(model)
+    const nextIndicatorSignature = resolveEffectiveIndicatorPanes()
       .map((pane) => `${pane.id}:${pane.height}:${pane.series.map((series) => `${series.kind}:${series.id}:${series.color ?? ""}`).join(",")}`)
-      .join("|");
+      .join("|") + `|max:${maximizedPaneKey ?? ""}`;
     const nextDataIdentityKey = currentDataIdentityKey();
     const dataIdentityChanged = lastDataIdentityKey !== nextDataIdentityKey;
 
@@ -1647,6 +2079,7 @@
     applyModelPriceScale();
     applyModelTimeFormatter();
     applyModelDisplayOptions();
+    applyModelMagnetMode();
     applyChartData();
     if (dataIdentityChanged) publishReadyMountLifecycleGeneration();
   });
@@ -1736,16 +2169,13 @@
     const nextDisplayMode = resolvePhaseOneMarketChartDisplayMode(model);
     const timesharePoints = model.intradayTimeshare?.points ?? [];
     lastDisplayMode = nextDisplayMode;
-    lastVolumeMode =
-      nextDisplayMode === "intraday-timeshare"
-        ? timesharePoints.some((point) => point.volume !== undefined)
-        : (model.volume?.length ?? 0) > 0;
+    lastVolumeMode = resolveEffectiveVolumeVisible();
     lastOverlaySignature = resolveOverlaySignature();
     lastTimeshareBaselineMode =
       nextDisplayMode === "intraday-timeshare" && model.intradayTimeshare?.previousClose !== undefined;
-    lastIndicatorSignature = resolvePhaseOneMarketChartIndicatorPanes(model)
+    lastIndicatorSignature = resolveEffectiveIndicatorPanes()
       .map((pane) => `${pane.id}:${pane.height}:${pane.series.map((series) => `${series.kind}:${series.id}:${series.color ?? ""}`).join(",")}`)
-      .join("|");
+      .join("|") + `|max:${maximizedPaneKey ?? ""}`;
     rebuildChart();
 
     return () => {
@@ -1781,6 +2211,8 @@
   data-price-scale-mode={priceScaleState.mode}
   data-price-scale-auto={priceScaleState.autoScale ? "true" : "false"}
   data-price-scale-inverted={priceScaleState.invertScale ? "true" : "false"}
+  data-selected-drawing-id={selectedDrawingExternalId ?? ""}
+  data-maximized-pane={maximizedPaneKey ?? ""}
   data-chartx-theme-revision={visualTheme.revision}
   style={explicitThemeStyle}
 >
@@ -1827,11 +2259,192 @@
         role="application"
         aria-label={`${model.symbol} ${model.timeframeLabel} chart viewport`}
         onpointerdown={handleCanvasHostPointerDown}
+        onpointerup={handleCanvasHostPointerUp}
+        onclickcapture={handleCanvasHostClickCapture}
         onwheelcapture={handleCanvasHostWheel}
         onkeydown={handleCanvasHostKeydown}
         oncontextmenu={handleCanvasHostContextMenu}
       >
         <canvas bind:this={canvas} aria-label={`${model.symbol} ${model.timeframeLabel} market chart`}></canvas>
+        {#if showDrawingToolbar && selectedDrawing !== null}
+          <div
+            class="drawing-floating-toolbar"
+            role="toolbar"
+            tabindex="-1"
+            aria-label="Drawing style toolbar"
+            data-phase-one-market-chart-drawing-toolbar
+            data-drawing-id={selectedDrawing.id}
+            data-drawing-kind={selectedDrawing.kind}
+            onpointerdown={(event) => event.stopPropagation()}
+          >
+            <div class="drawing-toolbar-group">
+              {#each DRAWING_PALETTE as swatchColor (swatchColor)}
+                <button
+                  type="button"
+                  class="drawing-color-swatch"
+                  class:active={(selectedDrawing.color ?? "").toLowerCase() === swatchColor}
+                  data-drawing-color={swatchColor}
+                  title={swatchColor}
+                  aria-label={swatchColor}
+                  style={`background: ${swatchColor};`}
+                  onclick={() => mutateSelectedDrawing({ color: swatchColor })}
+                ></button>
+              {/each}
+            </div>
+            <span class="drawing-toolbar-sep" aria-hidden="true"></span>
+            <div class="drawing-toolbar-group">
+              {#each DRAWING_WIDTHS as widthPx (widthPx)}
+                <button
+                  type="button"
+                  class="drawing-tool-chip"
+                  class:active={(selectedDrawing.lineWidth ?? 1) === widthPx}
+                  data-drawing-width={widthPx}
+                  title={`${widthPx}px`}
+                  onclick={() => mutateSelectedDrawing({ lineWidth: widthPx })}
+                >{widthPx}px</button>
+              {/each}
+            </div>
+            <span class="drawing-toolbar-sep" aria-hidden="true"></span>
+            <div class="drawing-toolbar-group">
+              {#each DRAWING_STYLES as styleKind (styleKind)}
+                <button
+                  type="button"
+                  class="drawing-tool-chip"
+                  class:active={(selectedDrawing.lineStyle ?? "solid") === styleKind}
+                  data-drawing-style={styleKind}
+                  title={styleKind === "solid" ? visualMessages.drawingSolid : styleKind === "dashed" ? visualMessages.drawingDashed : visualMessages.drawingDotted}
+                  onclick={() => mutateSelectedDrawing({ lineStyle: styleKind })}
+                >{styleKind === "solid" ? "—" : styleKind === "dashed" ? "---" : "···"}</button>
+              {/each}
+            </div>
+            {#if selectedDrawing.kind === "text-annotation"}
+              <span class="drawing-toolbar-sep" aria-hidden="true"></span>
+              <input
+                type="text"
+                class="drawing-text-input"
+                data-drawing-text-input
+                value={selectedDrawing.text}
+                placeholder={visualMessages.drawingTextPlaceholder}
+                aria-label={visualMessages.drawingTextPlaceholder}
+                oninput={(event) => mutateSelectedDrawing({ text: (event.currentTarget as HTMLInputElement).value })}
+              />
+            {/if}
+            <span class="drawing-toolbar-sep" aria-hidden="true"></span>
+            <div class="drawing-toolbar-group">
+              <button
+                type="button"
+                class="drawing-tool-chip"
+                class:active={Boolean(selectedDrawing.locked)}
+                data-drawing-action="lock"
+                title={selectedDrawing.locked ? visualMessages.drawingUnlock : visualMessages.drawingLock}
+                onclick={() => mutateSelectedDrawing({ locked: !selectedDrawing.locked })}
+              >{selectedDrawing.locked ? "🔒" : "🔓"}</button>
+              <button
+                type="button"
+                class="drawing-tool-chip"
+                data-drawing-action="hide"
+                title={visualMessages.drawingHide}
+                onclick={() => mutateSelectedDrawing({ visible: false })}
+              >👁</button>
+              {#if onDrawingCreate}
+                <button
+                  type="button"
+                  class="drawing-tool-chip"
+                  data-drawing-action="clone"
+                  title={visualMessages.drawingClone}
+                  onclick={cloneSelectedDrawing}
+                >⧉</button>
+              {/if}
+              <button
+                type="button"
+                class="drawing-tool-chip danger"
+                data-drawing-action="delete"
+                disabled={Boolean(selectedDrawing.locked)}
+                title={visualMessages.drawingDelete}
+                onclick={deleteSelectedDrawing}
+              >🗑</button>
+            </div>
+          </div>
+        {/if}
+        {#if showPaneControls && totalConfiguredPaneCount > 1}
+          {#each paneOverlayFrames as frame (frame.key)}
+            <div
+              class="pane-header-controls"
+              role="group"
+              aria-label={`${frame.title} pane controls`}
+              data-phase-one-market-chart-pane-controls={frame.key}
+              style={`top: ${Math.round(frame.top + 4)}px;`}
+              onpointerdown={(event) => event.stopPropagation()}
+            >
+              {#if frame.kind === "indicator" && frame.indicatorCount > 1}
+                <button
+                  type="button"
+                  data-pane-action="move-up"
+                  data-pane-key={frame.key}
+                  disabled={frame.indicatorIndex <= 0}
+                  title={visualMessages.paneMoveUp}
+                  onclick={() => moveIndicatorPane(frame.key, -1)}
+                >↑</button>
+                <button
+                  type="button"
+                  data-pane-action="move-down"
+                  data-pane-key={frame.key}
+                  disabled={frame.indicatorIndex < 0 || frame.indicatorIndex >= frame.indicatorCount - 1}
+                  title={visualMessages.paneMoveDown}
+                  onclick={() => moveIndicatorPane(frame.key, 1)}
+                >↓</button>
+              {/if}
+              {#if frame.kind !== "primary"}
+                <button
+                  type="button"
+                  data-pane-action="collapse"
+                  data-pane-key={frame.key}
+                  title={visualMessages.paneCollapse}
+                  onclick={() => togglePaneCollapse(frame.key)}
+                >▾</button>
+              {/if}
+              <button
+                type="button"
+                class:active={maximizedPaneKey === frame.key}
+                data-pane-action="maximize"
+                data-pane-key={frame.key}
+                title={maximizedPaneKey === frame.key ? visualMessages.paneRestore : visualMessages.paneMaximize}
+                onclick={() => togglePaneMaximize(frame.key)}
+              >{maximizedPaneKey === frame.key ? "⤡" : "⤢"}</button>
+              {#if frame.kind === "indicator" && onIndicatorPaneRemove}
+                <button
+                  type="button"
+                  class="danger"
+                  data-pane-action="remove"
+                  data-pane-key={frame.key}
+                  title={visualMessages.paneRemove}
+                  onclick={() => removeIndicatorPane(frame.key)}
+                >×</button>
+              {/if}
+            </div>
+          {/each}
+          {#if collapsedPanesSummary.length > 0}
+            <div
+              class="collapsed-panes-strip"
+              role="group"
+              aria-label="Collapsed panes"
+              data-phase-one-market-chart-collapsed-panes
+              onpointerdown={(event) => event.stopPropagation()}
+            >
+              {#each collapsedPanesSummary as item (item.key)}
+                <button
+                  type="button"
+                  class="collapsed-pane-chip"
+                  data-restore-pane-key={item.key}
+                  title={visualMessages.paneExpand}
+                  onclick={() => restorePaneFromStrip(item.key)}
+                >
+                  <span>▸ {item.title}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
         {#if showPriceAxisPlusButton && onPriceAction && lastHoverPrice !== null}
           <button
             type="button"
@@ -2470,5 +3083,186 @@
     height: 1px;
     margin: 3px 4px;
     background: var(--chartx-border, rgba(16, 16, 16, 0.14));
+  }
+
+  .drawing-floating-toolbar {
+    position: absolute;
+    z-index: 16;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 7px;
+    border: 1px solid var(--chartx-border, rgba(16, 16, 16, 0.18));
+    border-radius: 5px;
+    background: var(--chartx-surface-elevated, #ffffff);
+    color: var(--chartx-text-primary, #101010);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+    font-size: 11px;
+    max-width: calc(100% - 104px);
+    overflow-x: auto;
+  }
+
+  .drawing-toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .drawing-toolbar-sep {
+    width: 1px;
+    height: 15px;
+    background: var(--chartx-border, rgba(16, 16, 16, 0.18));
+    flex: 0 0 auto;
+  }
+
+  .drawing-color-swatch {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: 1.5px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+
+  .drawing-color-swatch.active {
+    border-color: var(--chartx-text-primary, #ffffff);
+    box-shadow: 0 0 0 1.5px var(--chartx-focus, #2962ff);
+  }
+
+  .drawing-tool-chip {
+    height: 21px;
+    min-width: 22px;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--chartx-text-muted, #607279);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .drawing-tool-chip:hover:not(:disabled) {
+    background: var(--chartx-selection, rgba(41, 98, 255, 0.18));
+    color: var(--chartx-text-primary, #101010);
+  }
+
+  .drawing-tool-chip.active {
+    background: var(--chartx-focus, #2962ff);
+    border-color: var(--chartx-focus, #2962ff);
+    color: var(--chartx-axis-active-text, #ffffff);
+  }
+
+  .drawing-tool-chip.danger:hover:not(:disabled) {
+    color: var(--chartx-state-error, #ef4444);
+  }
+
+  .drawing-tool-chip:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .drawing-text-input {
+    width: 112px;
+    height: 21px;
+    padding: 0 6px;
+    border: 1px solid var(--chartx-border, rgba(16, 16, 16, 0.22));
+    border-radius: 3px;
+    background: var(--chartx-surface-pane, #f8faf9);
+    color: var(--chartx-text-primary, #101010);
+    font-size: 11px;
+  }
+
+  .pane-header-controls {
+    position: absolute;
+    z-index: 9;
+    right: 84px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 2px;
+    border: 1px solid var(--chartx-border, rgba(16, 16, 16, 0.14));
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--chartx-surface-elevated, #ffffff) 88%, transparent);
+    opacity: 0.72;
+    transition: opacity 0.12s ease;
+  }
+
+  .pane-header-controls:hover,
+  .pane-header-controls:focus-within {
+    opacity: 1;
+  }
+
+  .pane-header-controls button {
+    width: 18px;
+    height: 17px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--chartx-text-muted, #607279);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .pane-header-controls button:hover:not(:disabled) {
+    background: var(--chartx-selection, rgba(41, 98, 255, 0.18));
+    color: var(--chartx-text-primary, #101010);
+  }
+
+  .pane-header-controls button.active {
+    background: var(--chartx-focus, #2962ff);
+    color: var(--chartx-axis-active-text, #ffffff);
+  }
+
+  .pane-header-controls button.danger:hover:not(:disabled) {
+    color: var(--chartx-state-error, #ef4444);
+  }
+
+  .pane-header-controls button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .collapsed-panes-strip {
+    position: absolute;
+    z-index: 9;
+    left: 14px;
+    bottom: 33px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    max-width: calc(100% - 120px);
+  }
+
+  .collapsed-pane-chip {
+    height: 20px;
+    padding: 0 7px;
+    border: 1px solid var(--chartx-border, rgba(16, 16, 16, 0.2));
+    border-radius: 3px;
+    background: var(--chartx-surface-elevated, #ffffff);
+    color: var(--chartx-text-primary, #101010);
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  }
+
+  .collapsed-pane-chip:hover {
+    border-color: var(--chartx-focus, #2962ff);
+    color: var(--chartx-focus, #2962ff);
   }
 </style>

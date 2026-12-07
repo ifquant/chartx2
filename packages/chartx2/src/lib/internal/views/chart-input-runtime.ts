@@ -12,7 +12,7 @@ export function handlePointerLeaveRuntime(
     clearHoveredDrawingHandle(): void;
     clearDrawingSnapGuide(): void;
     getHoveredDrawingId?: () => string | null;
-    getHoveredDrawingHandle?: () => "start" | "end" | null;
+    getHoveredDrawingHandle?: () => "start" | "end" | "aux" | "move" | null;
     setCursor(cursor: string): void;
     render(): void;
     renderOverlay?: () => void;
@@ -49,6 +49,8 @@ export function handlePointerUpRuntime(
     hasCanvas(): boolean;
     hasPointerCapture(pointerId: number): boolean;
     releasePointerCapture(pointerId: number): void;
+    getDrawingDragId?: () => string | null;
+    onDrawingDragEnd?: (drawingId: string) => void;
     clearDragState(): void;
     clearDrawingDragState(): void;
     clearPaneResizeState(): void;
@@ -62,6 +64,7 @@ export function handlePointerUpRuntime(
     return;
   }
 
+  const finishedDrawingId = deps.getDrawingDragId?.() ?? null;
   if (deps.hasPointerCapture(pointerId)) {
     deps.releasePointerCapture(pointerId);
   }
@@ -71,6 +74,9 @@ export function handlePointerUpRuntime(
   deps.clearHoveredDrawingHandle();
   deps.clearDrawingSnapGuide();
   deps.setCursor(deps.hasCrosshair() ? "crosshair" : "default");
+  if (finishedDrawingId !== null) {
+    deps.onDrawingDragEnd?.(finishedDrawingId);
+  }
 }
 
 export function handleWheelZoomRuntime(

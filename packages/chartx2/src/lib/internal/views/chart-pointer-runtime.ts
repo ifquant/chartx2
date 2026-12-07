@@ -26,7 +26,8 @@ type DragStateLike = {
   invertScale?: boolean;
   logarithmic?: boolean;
 };
-type DrawingDragStateLike = { drawingId: string; handle: "start" | "end" };
+type DrawingDragHandleLike = "start" | "end" | "aux" | "move";
+type DrawingDragStateLike = { drawingId: string; handle: DrawingDragHandleLike };
 type PaneResizeBlockSnapshotLike = {
   controlledPaneId: string;
   blockPaneIds: readonly string[];
@@ -109,7 +110,7 @@ export function handlePointerDownRuntime(
     setCrosshair(point: PanePointLike): void;
     setDrawingDragState(state: DrawingDragStateLike): void;
     setHoveredDrawingId(id: string | null): void;
-    setHoveredDrawingHandle(handle: "start" | "end" | null): void;
+    setHoveredDrawingHandle(handle: DrawingDragHandleLike | null): void;
     setDragState(state: DragStateLike): void;
     getRightOffset(): number;
     getBarSpacing?: () => number | null;
@@ -231,7 +232,7 @@ export function handlePointerDownRuntime(
 }
 
 export function handlePointerMoveRuntime(
-  event: { clientX: number; clientY: number },
+  event: { clientX: number; clientY: number; ctrlKey?: boolean; metaKey?: boolean },
   deps: {
     hasCanvas(): boolean;
     getLayout(): LayoutLike;
@@ -250,6 +251,7 @@ export function handlePointerMoveRuntime(
       point: Exclude<PanePointLike, null>,
       layout: LayoutLike,
       paneFrames: readonly PaneFrameLike[],
+      modifiers?: { ctrlOrMetaKey?: boolean },
     ): void;
     setCursor(cursor: string): void;
     render(): void;
@@ -279,9 +281,9 @@ export function handlePointerMoveRuntime(
       paneFrames: readonly PaneFrameLike[],
     ): DrawingDragStateLike | null;
     getHoveredDrawingId?: () => string | null;
-    getHoveredDrawingHandle?: () => "start" | "end" | null;
+    getHoveredDrawingHandle?: () => DrawingDragHandleLike | null;
     setHoveredDrawingId(id: string | null): void;
-    setHoveredDrawingHandle(handle: "start" | "end" | null): void;
+    setHoveredDrawingHandle(handle: DrawingDragHandleLike | null): void;
   },
 ): void {
   if (!deps.hasCanvas()) {
@@ -304,7 +306,12 @@ export function handlePointerMoveRuntime(
     deps.setCrosshair(point);
     const drawingDragState = deps.getDrawingDragState();
     if (point !== null && drawingDragState !== null) {
-      deps.applyDrawingDrag(drawingDragState, point, layout, paneFrames);
+      const ctrlOrMetaKey = Boolean(event.ctrlKey || event.metaKey);
+      if (ctrlOrMetaKey) {
+        deps.applyDrawingDrag(drawingDragState, point, layout, paneFrames, { ctrlOrMetaKey: true });
+      } else {
+        deps.applyDrawingDrag(drawingDragState, point, layout, paneFrames);
+      }
     }
     deps.setCursor("grabbing");
     deps.render();

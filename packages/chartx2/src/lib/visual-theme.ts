@@ -48,6 +48,23 @@ export type ChartxMessages = Readonly<{
   quickOrderAt: string;
   sessionBreaksLabel: string;
   countdownLabel: string;
+  drawingLock: string;
+  drawingUnlock: string;
+  drawingHide: string;
+  drawingShow: string;
+  drawingClone: string;
+  drawingDelete: string;
+  drawingSolid: string;
+  drawingDashed: string;
+  drawingDotted: string;
+  drawingTextPlaceholder: string;
+  paneMoveUp: string;
+  paneMoveDown: string;
+  paneCollapse: string;
+  paneExpand: string;
+  paneMaximize: string;
+  paneRestore: string;
+  paneRemove: string;
 }>;
 
 export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
@@ -78,6 +95,23 @@ export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
   quickOrderAt: "快捷委托下单",
   sessionBreaksLabel: "交易日分隔线",
   countdownLabel: "K 线收盘倒计时",
+  drawingLock: "锁定画线",
+  drawingUnlock: "解锁画线",
+  drawingHide: "隐藏画线",
+  drawingShow: "显示画线",
+  drawingClone: "克隆画线",
+  drawingDelete: "删除画线",
+  drawingSolid: "实线",
+  drawingDashed: "虚线",
+  drawingDotted: "点线",
+  drawingTextPlaceholder: "输入标注文字",
+  paneMoveUp: "上移副图",
+  paneMoveDown: "下移副图",
+  paneCollapse: "折叠副图",
+  paneExpand: "展开副图",
+  paneMaximize: "最大化窗格",
+  paneRestore: "还原窗格",
+  paneRemove: "移除副图",
 });
 
 export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMessages>> = Object.freeze({
@@ -109,6 +143,23 @@ export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMess
     quickOrderAt: "快捷委托下单",
     sessionBreaksLabel: "交易日分隔线",
     countdownLabel: "K 线收盘倒计时",
+    drawingLock: "锁定画线",
+    drawingUnlock: "解锁画线",
+    drawingHide: "隐藏画线",
+    drawingShow: "显示画线",
+    drawingClone: "克隆画线",
+    drawingDelete: "删除画线",
+    drawingSolid: "实线",
+    drawingDashed: "虚线",
+    drawingDotted: "点线",
+    drawingTextPlaceholder: "输入标注文字",
+    paneMoveUp: "上移副图",
+    paneMoveDown: "下移副图",
+    paneCollapse: "折叠副图",
+    paneExpand: "展开副图",
+    paneMaximize: "最大化窗格",
+    paneRestore: "还原窗格",
+    paneRemove: "移除副图",
   }),
   "en-US": Object.freeze({
     noChartData: "No chart data",
@@ -138,6 +189,23 @@ export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMess
     quickOrderAt: "Quick order",
     sessionBreaksLabel: "Session breaks",
     countdownLabel: "Countdown to bar close",
+    drawingLock: "Lock drawing",
+    drawingUnlock: "Unlock drawing",
+    drawingHide: "Hide drawing",
+    drawingShow: "Show drawing",
+    drawingClone: "Clone drawing",
+    drawingDelete: "Delete drawing",
+    drawingSolid: "Solid",
+    drawingDashed: "Dashed",
+    drawingDotted: "Dotted",
+    drawingTextPlaceholder: "Annotation text",
+    paneMoveUp: "Move pane up",
+    paneMoveDown: "Move pane down",
+    paneCollapse: "Collapse pane",
+    paneExpand: "Expand pane",
+    paneMaximize: "Maximize pane",
+    paneRestore: "Restore pane",
+    paneRemove: "Remove pane",
   }),
 });
 

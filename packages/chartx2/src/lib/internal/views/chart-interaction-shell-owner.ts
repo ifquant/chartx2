@@ -40,6 +40,7 @@ type DrawingInteractionOwner = {
     point: PanePoint,
     layout: LayoutGeometry,
     paneFrames?: readonly PaneFrame[],
+    modifiers?: { ctrlOrMetaKey?: boolean },
   ): void;
 };
 
@@ -50,6 +51,7 @@ type PaneResizeOwner = {
 type DrawingCommandOwner = {
   selectDrawing(id: string | null): void;
   removeSelectedDrawing(): void;
+  notifyDrawingUpdated?: (id: string) => void;
 };
 
 export function createChartInteractionShellOwner<Readout>(deps: {

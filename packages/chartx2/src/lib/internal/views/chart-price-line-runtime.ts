@@ -8,6 +8,7 @@ export type PriceLineState = {
   price: number;
   color: string;
   lineWidth: number;
+  lineStyle?: "solid" | "dashed" | "dotted";
   title: string;
 };
 
@@ -35,6 +36,7 @@ export function createPriceLineState(
     price: options?.price ?? deps.defaultOptions.price,
     color: options?.color ?? deps.defaultOptions.color,
     lineWidth: Math.max(1, options?.lineWidth ?? deps.defaultOptions.lineWidth),
+    ...(options?.lineStyle !== undefined ? { lineStyle: options.lineStyle } : {}),
     title: options?.title ?? `Line ${ordinal}`,
   };
 }
@@ -61,6 +63,9 @@ export function createPriceLineApi(
       }
       if (options.lineWidth !== undefined) {
         line.lineWidth = Math.max(1, options.lineWidth);
+      }
+      if (options.lineStyle !== undefined) {
+        line.lineStyle = options.lineStyle;
       }
       if (options.title !== undefined) {
         line.title = options.title;

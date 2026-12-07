@@ -2,6 +2,8 @@ import { assertDrawingTargetValid } from "../model";
 
 import { applyDrawingMagnetOverrides } from "./chart-drawing-magnet";
 import type {
+  PhaseOneDrawingExtras,
+  PhaseOneDrawingLineStyle,
   PhaseOneHorizontalLineDrawingOptions,
   PhaseOneTrendLineDrawingOptions,
 } from "./chart-api-types";
@@ -10,6 +12,7 @@ type PriceLineState = {
   price: number;
   color: string;
   lineWidth: number;
+  lineStyle?: PhaseOneDrawingLineStyle;
   title: string;
 };
 
@@ -29,9 +32,11 @@ type DrawingMagnetState = {
 
 type HorizontalLineDrawingState = DrawingMagnetState & {
   line: PriceLineState;
+  locked?: boolean;
+  externalId?: string;
 };
 
-type TrendLineDrawingState = DrawingMagnetState & {
+type TrendLineDrawingState = DrawingMagnetState & PhaseOneDrawingExtras & {
   startTime: number;
   startPrice: number;
   endTime: number;
@@ -59,7 +64,16 @@ export function applyHorizontalLineDrawingOptions(
   drawing.line.price = nextLine.price;
   drawing.line.color = nextLine.color;
   drawing.line.lineWidth = nextLine.lineWidth;
+  if (options.lineStyle !== undefined) {
+    drawing.line.lineStyle = options.lineStyle;
+  }
   drawing.line.title = nextLine.title;
+  if (options.locked !== undefined) {
+    drawing.locked = options.locked;
+  }
+  if (options.externalId !== undefined) {
+    drawing.externalId = options.externalId;
+  }
   applyDrawingMagnetOverrides(drawing, options);
 }
 
@@ -76,6 +90,7 @@ export function applyTrendLineDrawingOptions(
   };
   assertDrawingTargetValid({
     kind: "trend-line",
+    shape: options.shape ?? drawing.shape,
     ...nextGeometry,
   });
 
@@ -87,5 +102,15 @@ export function applyTrendLineDrawingOptions(
     drawing.color = options.color;
   }
   drawing.lineWidth = nextGeometry.lineWidth;
+  if (options.shape !== undefined) drawing.shape = options.shape;
+  if (options.lineStyle !== undefined) drawing.lineStyle = options.lineStyle;
+  if (options.fillColor !== undefined) drawing.fillColor = options.fillColor;
+  if (options.locked !== undefined) drawing.locked = options.locked;
+  if (options.text !== undefined) drawing.text = options.text;
+  if (options.fibLevels !== undefined) drawing.fibLevels = [...options.fibLevels];
+  if (options.channelOffsetPrice !== undefined) drawing.channelOffsetPrice = options.channelOffsetPrice;
+  if (options.targetPrice !== undefined) drawing.targetPrice = options.targetPrice;
+  if (options.stopPrice !== undefined) drawing.stopPrice = options.stopPrice;
+  if (options.externalId !== undefined) drawing.externalId = options.externalId;
   applyDrawingMagnetOverrides(drawing, options);
 }

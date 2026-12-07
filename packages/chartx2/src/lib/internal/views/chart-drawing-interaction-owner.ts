@@ -60,6 +60,7 @@ type DrawingDescriptor = HorizontalLineDrawing | TrendLineDrawing;
 
 type DrawingOptions = {
   magnetEnabled: boolean;
+  magnetMode?: "off" | "weak" | "strong";
   magnetGuideVisible: boolean;
   magnetSources: {
     open: boolean;
@@ -135,7 +136,7 @@ export function createChartDrawingInteractionOwner<Drawing extends DrawingDescri
         point,
         paneFrames: resolvePaneFrames(layout, paneFrames),
         selectedDrawingId: deps.getSelectedDrawingId(),
-        getById: getTrendLineById,
+        getById: (id) => deps.getDrawingById(id),
         primaryPriceScale: deps.getPrimaryPriceScale(),
         getSecondaryPriceScale: deps.getSecondaryPriceScale,
         axisBars: deps.getAxisBars(),
@@ -149,34 +150,52 @@ export function createChartDrawingInteractionOwner<Drawing extends DrawingDescri
       point: PanePoint,
       layout: LayoutLike,
       paneFrames?: readonly PaneFrame[],
+      modifiers?: { ctrlOrMetaKey?: boolean },
     ): void {
       const drawing = deps.getDrawingById(drag.drawingId);
+      const baseOptions = deps.getDrawingOptions();
       const drawingOptions =
         drawing === undefined
-          ? deps.getDrawingOptions()
+          ? baseOptions
           : resolveDrawingMagnetOptions(
               drawing as Parameters<typeof resolveDrawingMagnetOptions>[0],
-              deps.getDrawingOptions(),
+              baseOptions,
             );
+      const explicitDrawingMagnet =
+        drawing !== undefined && "magnetEnabled" in drawing && drawing.magnetEnabled !== undefined
+          ? Boolean(drawing.magnetEnabled)
+          : undefined;
+      const baseMode = explicitDrawingMagnet === false
+        ? "off"
+        : (baseOptions.magnetMode ?? (drawingOptions.magnetEnabled ? "weak" : "off"));
+      const effectiveMode = modifiers?.ctrlOrMetaKey
+        ? (baseMode === "off" ? "weak" : "off")
+        : baseMode;
+      const effectiveMagnetEnabled = effectiveMode !== "off";
+      const effectiveTolerancePx =
+        effectiveMode === "strong" ? Number.POSITIVE_INFINITY : drawingOptions.magnetTolerancePx;
+      const effectiveTimeMagnetEnabled = modifiers?.ctrlOrMetaKey
+        ? !drawingOptions.timeMagnetEnabled
+        : (baseOptions.magnetMode === "off" ? false : drawingOptions.timeMagnetEnabled);
       applyActiveTrendLineDrag({
         drag,
         point,
         paneFrames: resolvePaneFrames(layout, paneFrames),
-        getById: getTrendLineById,
+        getById: (id) => deps.getDrawingById(id),
         primaryPriceScale: deps.getPrimaryPriceScale(),
         getSecondaryPriceScale: deps.getSecondaryPriceScale,
         drawingOptions: {
-          magnetGuideVisible: deps.getDrawingOptions().magnetGuideVisible,
-          timeMagnetGuideVisible: deps.getDrawingOptions().timeMagnetGuideVisible,
+          magnetGuideVisible: baseOptions.magnetGuideVisible,
+          timeMagnetGuideVisible: baseOptions.timeMagnetGuideVisible,
         },
-        resolveSnappedTime: (localX, nextDrawing) =>
+        resolveSnappedTime: (localX) =>
           resolveSnappedDrawingTime(
             localX,
             deps.getAxisBars(),
             deps.getTimeScale(),
-            drawingOptions.timeMagnetEnabled,
+            effectiveTimeMagnetEnabled,
             drawingOptions.timeMagnetPolicy,
-            drawingOptions.timeMagnetTolerancePx,
+            effectiveMode === "strong" ? Number.POSITIVE_INFINITY : drawingOptions.timeMagnetTolerancePx,
           ),
         resolveSnappedPrice: (localX, localY, _drawing, priceScale) =>
           resolveSnappedDrawingPrice(
@@ -185,8 +204,8 @@ export function createChartDrawingInteractionOwner<Drawing extends DrawingDescri
             deps.getBarSequence(),
             priceScale,
             deps.getTimeScale(),
-            drawingOptions.magnetEnabled,
-            drawingOptions.magnetTolerancePx,
+            effectiveMagnetEnabled,
+            effectiveTolerancePx,
             drawingOptions.magnetSources,
           ),
         clearDrawingSnapGuide: deps.clearDrawingSnapGuide,

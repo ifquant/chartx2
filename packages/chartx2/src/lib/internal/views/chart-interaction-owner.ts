@@ -49,6 +49,7 @@ type DrawingInteractionOwner = {
     point: PanePoint,
     layout: LayoutGeometry,
     paneFrames?: readonly PaneFrame[],
+    modifiers?: { ctrlOrMetaKey?: boolean },
   ): void;
 };
 
@@ -59,6 +60,7 @@ type PaneResizeOwner = {
 type DrawingCommandOwner = {
   selectDrawing(id: string | null): void;
   removeSelectedDrawing(): void;
+  notifyDrawingUpdated?: (id: string) => void;
 };
 
 export function createChartInteractionOwner<Readout>(deps: {
@@ -162,8 +164,11 @@ export function createChartInteractionOwner<Readout>(deps: {
     applyPaneResize: (clientY, layout) => {
       deps.paneOwner.applyPaneResize(clientY, layout, deps.viewState.paneResizeState());
     },
-    applyDrawingDrag: (dragState, point, layout, paneFrames) => {
-      deps.drawingInteractionOwner.applyDrawingDrag(dragState, point, layout, paneFrames);
+    applyDrawingDrag: (dragState, point, layout, paneFrames, modifiers) => {
+      deps.drawingInteractionOwner.applyDrawingDrag(dragState, point, layout, paneFrames, modifiers);
+    },
+    onDrawingDragEnd: (drawingId) => {
+      deps.drawingOwner.notifyDrawingUpdated?.(drawingId);
     },
     focusCanvas: deps.focusCanvas,
     renderCanvas: deps.renderCanvas,

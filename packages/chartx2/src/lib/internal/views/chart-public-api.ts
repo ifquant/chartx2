@@ -3,6 +3,7 @@ import type {
   PhaseOneChartStateSnapshot,
   PhaseOneChartTemplateInput,
   PhaseOneClickHandler,
+  PhaseOneDrawingMutationHandler,
   PhaseOneDrawingSelectionChangeHandler,
   PhaseOneHorizontalLineDrawingOptions,
   PhaseOneMainSeriesStateSnapshot,
@@ -42,6 +43,8 @@ export type ChartHarnessPublicLike = {
   clearSelectedDrawing(): void;
   subscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
   unsubscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
+  subscribeDrawingMutation?: (handler: PhaseOneDrawingMutationHandler) => void;
+  unsubscribeDrawingMutation?: (handler: PhaseOneDrawingMutationHandler) => void;
   panesApi(): readonly PhaseOnePaneApi[];
   addPane(options?: PhaseOnePaneOptions): PhaseOnePaneApi;
   removePaneByHandle(pane: PhaseOnePaneApi): void;
@@ -136,6 +139,12 @@ export function createChartPublicApi(harness: ChartHarnessPublicLike): PhaseOneC
     },
     unsubscribeDrawingSelectionChange(handler) {
       harness.unsubscribeDrawingSelectionChange(handler);
+    },
+    subscribeDrawingMutation(handler) {
+      harness.subscribeDrawingMutation?.(handler);
+    },
+    unsubscribeDrawingMutation(handler) {
+      harness.unsubscribeDrawingMutation?.(handler);
     },
     panes() {
       return harness.panesApi();

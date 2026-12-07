@@ -13,7 +13,9 @@ import type {
 export type PriceLineManager = ReturnType<typeof createPriceLineManager>;
 
 export function createPriceLineManager(deps: {
-  defaultOptions: Required<PhaseOnePriceLineOptions>;
+  defaultOptions: Required<Omit<PhaseOnePriceLineOptions, "lineStyle">> & {
+    lineStyle?: PhaseOnePriceLineOptions["lineStyle"];
+  };
   render(): void;
 }) {
   let nextPriceLineId = 1;

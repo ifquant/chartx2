@@ -80,7 +80,7 @@ export function createChartRenderInputOwner<
   getCrosshair(): PanePoint;
   getSelectedDrawingId(): string | null;
   getHoveredDrawingId(): string | null;
-  getHoveredDrawingHandle(): "start" | "end" | null;
+  getHoveredDrawingHandle(): "start" | "end" | "aux" | "move" | null;
   getDrawingSnapGuide(): DrawingSnapGuideLike | null;
   getManualBarSpacing(): number | null;
   getRightOffset(): number;

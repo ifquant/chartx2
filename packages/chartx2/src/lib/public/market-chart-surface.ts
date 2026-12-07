@@ -1,8 +1,10 @@
 import type {
   PhaseOneCandlestickData,
   PhaseOneChartOptions,
+  PhaseOneDrawingLineStyle,
   PhaseOneHistogramData,
   PhaseOneLineData,
+  PhaseOneMagnetMode,
   PhaseOneMainChartType,
   PhaseOnePriceScaleMode,
   PhaseOnePriceScaleState,
@@ -109,34 +111,73 @@ export interface PhaseOneMarketChartPriceLine {
   kind?: PhaseOneMarketChartPriceLineKind;
 }
 
+export type PhaseOneMarketChartDrawingBase = {
+  id: string;
+  title?: string;
+  color?: string;
+  lineWidth?: number;
+  lineStyle?: PhaseOneDrawingLineStyle;
+  fillColor?: string;
+  visible?: boolean;
+  locked?: boolean;
+};
+
 export type PhaseOneMarketChartDrawing =
-  | {
-      id: string;
+  | (PhaseOneMarketChartDrawingBase & {
       kind: "horizontal-line";
       price: number;
-      title?: string;
-      color?: string;
-      lineWidth?: number;
-      visible?: boolean;
-    }
-  | {
-      id: string;
-      kind: "trend-line";
+    })
+  | (PhaseOneMarketChartDrawingBase & {
+      kind: "vertical-line";
+      time: number;
+      price?: number;
+    })
+  | (PhaseOneMarketChartDrawingBase & {
+      kind: "trend-line" | "ray" | "extended-line" | "rectangle";
       startTime: number;
       startPrice: number;
       endTime: number;
       endPrice: number;
-      title?: string;
-      color?: string;
-      lineWidth?: number;
-      visible?: boolean;
-    };
+    })
+  | (PhaseOneMarketChartDrawingBase & {
+      kind: "fib-retracement";
+      startTime: number;
+      startPrice: number;
+      endTime: number;
+      endPrice: number;
+      fibLevels?: readonly number[];
+    })
+  | (PhaseOneMarketChartDrawingBase & {
+      kind: "parallel-channel";
+      startTime: number;
+      startPrice: number;
+      endTime: number;
+      endPrice: number;
+      channelOffsetPrice: number;
+    })
+  | (PhaseOneMarketChartDrawingBase & {
+      kind: "long-position" | "short-position";
+      startTime: number;
+      startPrice: number;
+      endTime: number;
+      endPrice: number;
+      targetPrice: number;
+      stopPrice: number;
+    })
+  | (PhaseOneMarketChartDrawingBase & {
+      kind: "text-annotation";
+      time: number;
+      price: number;
+      text: string;
+    });
 
 export type PhaseOneMarketChartClickEvent = Readonly<{
   time: number | null;
   price: number | null;
   close: number | null;
   paneIndex: number | null;
+  shiftKey?: boolean;
+  ctrlOrMetaKey?: boolean;
 }>;
 
 export type PhaseOneMarketChartPriceActionKind =
@@ -180,6 +221,7 @@ export interface PhaseOneMarketChartSurfaceModel {
   showLastPriceLine?: boolean;
   showCountdown?: boolean;
   timeframeSeconds?: number | null;
+  magnetMode?: PhaseOneMagnetMode;
   visiblePriceRange?: { minValue: number; maxValue: number } | null;
   virtualRange?: PhaseOneMarketChartSurfaceVirtualRangePolicy;
 }
@@ -205,12 +247,27 @@ export function resolvePhaseOneMarketChartDrawings(
     if (drawing.kind === "horizontal-line") {
       return Number.isFinite(drawing.price);
     }
-    return (
+    if (drawing.kind === "vertical-line") {
+      return Number.isFinite(drawing.time);
+    }
+    if (drawing.kind === "text-annotation") {
+      return Number.isFinite(drawing.time) && Number.isFinite(drawing.price);
+    }
+    const baseValid =
       Number.isFinite(drawing.startTime) &&
       Number.isFinite(drawing.startPrice) &&
       Number.isFinite(drawing.endTime) &&
-      Number.isFinite(drawing.endPrice)
-    );
+      Number.isFinite(drawing.endPrice);
+    if (!baseValid) {
+      return false;
+    }
+    if (drawing.kind === "parallel-channel") {
+      return Number.isFinite(drawing.channelOffsetPrice);
+    }
+    if (drawing.kind === "long-position" || drawing.kind === "short-position") {
+      return Number.isFinite(drawing.targetPrice) && Number.isFinite(drawing.stopPrice);
+    }
+    return true;
   });
 }
 

@@ -233,7 +233,7 @@ export function createChartRenderCoordinator(deps: {
   getCrosshair(): PanePoint;
   getSelectedDrawingId(): string | null;
   getHoveredDrawingId(): string | null;
-  getHoveredDrawingHandle(): "start" | "end" | null;
+  getHoveredDrawingHandle(): "start" | "end" | "aux" | "move" | null;
   getDrawingSnapGuide(): DrawingSnapGuideLike | null;
   getManualBarSpacing(): number | null;
   getRightOffset(): number;
@@ -876,8 +876,13 @@ export function createChartRenderCoordinator(deps: {
                     selectedDrawingId,
                     hoveredDrawingId,
                     hoveredDrawingHandle,
-                    selectionColor: deps.getVisualTheme().colors.selection,
-                    handleBackgroundColor: deps.getVisualTheme().colors.paneSurface,
+                    selectionColor: visualTheme.colors.selection,
+                    handleBackgroundColor: visualTheme.colors.paneSurface,
+                    paneWidth,
+                    paneHeight: pane.height,
+                    priceFormatter: deps.getPriceAxisFormatter(),
+                    positiveColor: visualTheme.colors.positive,
+                    negativeColor: visualTheme.colors.negative,
                   },
                 );
               },
@@ -989,8 +994,13 @@ export function createChartRenderCoordinator(deps: {
                       selectedDrawingId,
                       hoveredDrawingId,
                       hoveredDrawingHandle,
-                      selectionColor: deps.getVisualTheme().colors.selection,
-                      handleBackgroundColor: deps.getVisualTheme().colors.paneSurface,
+                      selectionColor: visualTheme.colors.selection,
+                      handleBackgroundColor: visualTheme.colors.paneSurface,
+                      paneWidth,
+                      paneHeight: pane.height,
+                      priceFormatter: deps.getPriceAxisFormatter(),
+                      positiveColor: visualTheme.colors.positive,
+                      negativeColor: visualTheme.colors.negative,
                     },
                   );
                 }

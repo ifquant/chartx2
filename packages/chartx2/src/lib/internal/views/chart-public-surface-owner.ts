@@ -11,6 +11,7 @@ import type {
   PhaseOneClickHandler,
   PhaseOneCompareSeriesApi,
   PhaseOneCrosshairMoveHandler,
+  PhaseOneDrawingMutationHandler,
   PhaseOneDrawingPropertySchema,
   PhaseOneDrawingSelectionChangeHandler,
   PhaseOneDrawingStateSnapshot,
@@ -83,6 +84,8 @@ type EventSubscriptionOwner = {
   unsubscribeClick(handler: PhaseOneClickHandler): void;
   subscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
   unsubscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
+  subscribeDrawingMutation?: (handler: PhaseOneDrawingMutationHandler) => void;
+  unsubscribeDrawingMutation?: (handler: PhaseOneDrawingMutationHandler) => void;
   subscribePaneEvents(handler: PhaseOnePaneEventHandler): void;
   unsubscribePaneEvents(handler: PhaseOnePaneEventHandler): void;
   subscribeChartTypeChange(handler: Parameters<PhaseOneChartApi["subscribeChartTypeChange"]>[0]): void;
@@ -166,6 +169,12 @@ export function createChartPublicSurfaceOwner(deps: {
         },
         unsubscribeDrawingSelectionChange: (handler) => {
           deps.eventSubscriptionOwner.unsubscribeDrawingSelectionChange(handler);
+        },
+        subscribeDrawingMutation: (handler) => {
+          deps.eventSubscriptionOwner.subscribeDrawingMutation?.(handler);
+        },
+        unsubscribeDrawingMutation: (handler) => {
+          deps.eventSubscriptionOwner.unsubscribeDrawingMutation?.(handler);
         },
         panesApi: () => deps.paneOwner.listPaneHandles(),
         addPane: (options) => deps.paneOwner.addPane(options),

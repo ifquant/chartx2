@@ -2,6 +2,8 @@ import { assertDrawingTargetValid, PlotRowValueIndex, type PlotRow } from "../mo
 
 import { normalizeDrawingMagnetOverrides } from "./chart-drawing-magnet";
 import type {
+  PhaseOneDrawingExtras,
+  PhaseOneDrawingLineStyle,
   PhaseOneHorizontalLineDrawingOptions,
   PhaseOneTrendLineDrawingOptions,
 } from "./chart-api-types";
@@ -11,6 +13,7 @@ type PriceLineState = {
   price: number;
   color: string;
   lineWidth: number;
+  lineStyle?: PhaseOneDrawingLineStyle;
   title: string;
 };
 
@@ -30,6 +33,8 @@ type DrawingMagnetState = {
 
 type HorizontalLineDrawingState = {
   line: PriceLineState;
+  locked?: boolean;
+  externalId?: string;
 } & DrawingMagnetState;
 
 type TrendLineDrawingState = {
@@ -39,7 +44,7 @@ type TrendLineDrawingState = {
   endPrice: number;
   color: string;
   lineWidth: number;
-} & DrawingMagnetState;
+} & DrawingMagnetState & PhaseOneDrawingExtras;
 
 export function createDrawingMeta(
   kind: "horizontal-line" | "trend-line",
@@ -73,6 +78,8 @@ export function createHorizontalLineDrawingState(
 
   return {
     line,
+    ...(options.locked !== undefined ? { locked: options.locked } : {}),
+    ...(options.externalId !== undefined ? { externalId: options.externalId } : {}),
     ...normalizeDrawingMagnetOverrides(options),
   };
 }
@@ -88,17 +95,28 @@ export function createTrendLineDrawingState(
   },
 ): TrendLineDrawingState {
   const defaults = deps.resolveDefaults();
-  const state = {
+  const state: TrendLineDrawingState = {
     startTime: options.startTime ?? defaults.startTime,
     startPrice: options.startPrice ?? defaults.startPrice,
     endTime: options.endTime ?? defaults.endTime,
     endPrice: options.endPrice ?? defaults.endPrice,
     color: options.color ?? deps.lineColor,
     lineWidth: Math.max(1, options.lineWidth ?? 2),
+    ...(options.shape !== undefined ? { shape: options.shape } : {}),
+    ...(options.lineStyle !== undefined ? { lineStyle: options.lineStyle } : {}),
+    ...(options.fillColor !== undefined ? { fillColor: options.fillColor } : {}),
+    ...(options.locked !== undefined ? { locked: options.locked } : {}),
+    ...(options.text !== undefined ? { text: options.text } : {}),
+    ...(options.fibLevels !== undefined ? { fibLevels: [...options.fibLevels] } : {}),
+    ...(options.channelOffsetPrice !== undefined ? { channelOffsetPrice: options.channelOffsetPrice } : {}),
+    ...(options.targetPrice !== undefined ? { targetPrice: options.targetPrice } : {}),
+    ...(options.stopPrice !== undefined ? { stopPrice: options.stopPrice } : {}),
+    ...(options.externalId !== undefined ? { externalId: options.externalId } : {}),
     ...normalizeDrawingMagnetOverrides(options),
   };
   assertDrawingTargetValid({
     kind: "trend-line",
+    shape: state.shape,
     startTime: state.startTime,
     startPrice: state.startPrice,
     endTime: state.endTime,

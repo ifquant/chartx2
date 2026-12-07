@@ -98,11 +98,17 @@
 
   .tool-rail {
     display: grid;
-    grid-auto-rows: 30px;
+    grid-auto-rows: 27px;
     align-content: start;
     border-right: 1px solid var(--chartx-border, #8f9aa1);
     background: var(--chartx-surface-pane, #f2f5f6);
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .tool-rail::-webkit-scrollbar {
+    display: none;
   }
 
   .tool-rail button {

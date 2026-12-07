@@ -26,6 +26,7 @@ import type {
   PhaseOneCandlestickSeriesOptions,
   PhaseOneChartOptions,
   PhaseOneCompareSeriesOptions,
+  PhaseOneDrawingExtras,
   PhaseOneHistogramSeriesApi,
   PhaseOneHistogramSeriesOptions,
   PhaseOneHorizontalLineDrawingApi,
@@ -45,6 +46,7 @@ export type RequiredDrawingMagnetSources = Required<
 
 export type RequiredDrawingOptions = {
   magnetEnabled: boolean;
+  magnetMode?: "off" | "weak" | "strong";
   magnetGuideVisible: boolean;
   magnetLabelVisible: boolean;
   magnetTolerancePx: number;
@@ -70,6 +72,8 @@ export type ChartDrawingKind = "horizontal-line" | "trend-line";
 export type HorizontalLineDrawingState = {
   kind: "horizontal-line";
   line: PriceLineState;
+  locked?: boolean;
+  externalId?: string;
 } & DrawingMagnetOverrideState;
 
 export type TrendLineDrawingState = {
@@ -80,7 +84,7 @@ export type TrendLineDrawingState = {
   endPrice: number;
   color: string;
   lineWidth: number;
-} & DrawingMagnetOverrideState;
+} & DrawingMagnetOverrideState & PhaseOneDrawingExtras;
 
 export type ChartDrawingApi = PhaseOneHorizontalLineDrawingApi | PhaseOneTrendLineDrawingApi;
 

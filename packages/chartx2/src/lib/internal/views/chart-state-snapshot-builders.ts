@@ -56,10 +56,13 @@ type SnapshotHorizontalLineDrawingLike<PaneId> = {
   kind: "horizontal-line";
   paneId: PaneId;
   visible: boolean;
+  locked?: boolean;
+  externalId?: string;
   line: {
     price: number;
     color: string;
     lineWidth: number;
+    lineStyle?: "solid" | "dashed" | "dotted";
     title: string;
   };
 };
@@ -74,6 +77,16 @@ type SnapshotTrendLineDrawingLike<PaneId> = {
   endPrice: number;
   color: string;
   lineWidth: number;
+  shape?: "trend-line" | "ray" | "extended-line" | "vertical-line" | "fib-retracement" | "parallel-channel" | "rectangle" | "long-position" | "short-position" | "text-annotation";
+  lineStyle?: "solid" | "dashed" | "dotted";
+  fillColor?: string;
+  locked?: boolean;
+  text?: string;
+  fibLevels?: readonly number[];
+  channelOffsetPrice?: number;
+  targetPrice?: number;
+  stopPrice?: number;
+  externalId?: string;
 };
 
 export type SnapshotDrawingLike<PaneId> =
@@ -148,6 +161,9 @@ export function buildDrawingStateSnapshots<PaneId>(
           lineWidth: drawing.line.lineWidth,
           title: drawing.line.title,
           visible: drawing.visible,
+          ...(drawing.line.lineStyle !== undefined ? { lineStyle: drawing.line.lineStyle } : {}),
+          ...(drawing.locked !== undefined ? { locked: drawing.locked } : {}),
+          ...(drawing.externalId !== undefined ? { externalId: drawing.externalId } : {}),
           magnetEnabled: magnetOptions.magnetEnabled,
           magnetTolerancePx: magnetOptions.magnetTolerancePx,
           timeMagnetEnabled: magnetOptions.timeMagnetEnabled,
@@ -169,6 +185,16 @@ export function buildDrawingStateSnapshots<PaneId>(
         color: drawing.color,
         lineWidth: drawing.lineWidth,
         visible: drawing.visible,
+        ...(drawing.shape !== undefined ? { shape: drawing.shape } : {}),
+        ...(drawing.lineStyle !== undefined ? { lineStyle: drawing.lineStyle } : {}),
+        ...(drawing.fillColor !== undefined ? { fillColor: drawing.fillColor } : {}),
+        ...(drawing.locked !== undefined ? { locked: drawing.locked } : {}),
+        ...(drawing.text !== undefined ? { text: drawing.text } : {}),
+        ...(drawing.fibLevels !== undefined ? { fibLevels: [...drawing.fibLevels] } : {}),
+        ...(drawing.channelOffsetPrice !== undefined ? { channelOffsetPrice: drawing.channelOffsetPrice } : {}),
+        ...(drawing.targetPrice !== undefined ? { targetPrice: drawing.targetPrice } : {}),
+        ...(drawing.stopPrice !== undefined ? { stopPrice: drawing.stopPrice } : {}),
+        ...(drawing.externalId !== undefined ? { externalId: drawing.externalId } : {}),
         magnetEnabled: magnetOptions.magnetEnabled,
         magnetTolerancePx: magnetOptions.magnetTolerancePx,
         timeMagnetEnabled: magnetOptions.timeMagnetEnabled,

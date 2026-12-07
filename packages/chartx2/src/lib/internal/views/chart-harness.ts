@@ -79,6 +79,7 @@ import {
   createDefaultDisplayOptions,
   createDefaultDrawingOptions,
   type RequiredDisplayOptions,
+  type RequiredPriceLineOptions,
   createDefaultHistogramOptions,
   createDefaultLayoutOptions,
   createDefaultLineOptions,
@@ -160,7 +161,7 @@ export class PhaseOneChartHarness {
   private readonly baselineOptions: Required<PhaseOneBaselineSeriesOptions> = createDefaultBaselineOptions();
   private readonly histogramOptions: Required<PhaseOneHistogramSeriesOptions> = createDefaultHistogramOptions();
   private readonly volumeOptions: Required<PhaseOneVolumeSeriesOptions> = createDefaultVolumeOptions();
-  private readonly defaultPriceLineOptions: Required<PhaseOnePriceLineOptions> = createDefaultPriceLineOptions();
+  private readonly defaultPriceLineOptions: RequiredPriceLineOptions = createDefaultPriceLineOptions();
   private visualTheme: ChartxVisualTheme = DEFAULT_CHARTX_VISUAL_THEME;
   private readonly markerGeometryOwner = createChartMarkerGeometryOwner({
     emit: (snapshot) => this.handlerRegistry.emitMarkerGeometry(snapshot),
@@ -373,6 +374,9 @@ export class PhaseOneChartHarness {
       },
       notifySelectionChange: (selection) => {
         this.handlerRegistry.notifyDrawingSelectionChange(selection);
+      },
+      notifyDrawingMutation: (event) => {
+        this.handlerRegistry.emitDrawingMutation(event);
       },
       render: () => {
         this.renderInvalidation.renderIfAttached();

@@ -6,7 +6,7 @@ type PanePoint = {
   y: number;
 };
 
-type DrawingDragHandle = "start" | "end";
+type DrawingDragHandle = "start" | "end" | "aux" | "move";
 
 type DrawingDragState = {
   drawingId: string;
@@ -18,10 +18,14 @@ type TrendLineDrawing = {
   kind: "trend-line";
   paneId: string;
   color: string;
+  shape?: string;
   startTime: number;
   startPrice: number;
   endTime: number;
   endPrice: number;
+  channelOffsetPrice?: number;
+  targetPrice?: number;
+  stopPrice?: number;
 };
 
 type DrawingSnapGuideState = {
@@ -111,7 +115,29 @@ export function applyTrendLineDrag(
     || (params.drawingOptions.timeMagnetGuideVisible && nextTime.snapped);
 
   const nextDrawing = { ...drawing };
-  if (params.drag.handle === "start") {
+  const shape = drawing.shape ?? "trend-line";
+
+  if (params.drag.handle === "move" && (shape === "vertical-line" || shape === "text-annotation")) {
+    nextDrawing.startTime = nextTime.time;
+    nextDrawing.endTime = nextTime.time;
+    nextDrawing.startPrice = nextPrice.price;
+    nextDrawing.endPrice = nextPrice.price;
+  } else if (shape === "parallel-channel" && params.drag.handle === "aux") {
+    const midBasePrice = (drawing.startPrice + drawing.endPrice) * 0.5;
+    nextDrawing.channelOffsetPrice = nextPrice.price - midBasePrice;
+  } else if (shape === "long-position" || shape === "short-position") {
+    if (params.drag.handle === "start") {
+      nextDrawing.startTime = nextTime.time;
+      nextDrawing.startPrice = nextPrice.price;
+    } else if (params.drag.handle === "end") {
+      nextDrawing.endTime = nextTime.time;
+      nextDrawing.targetPrice = nextPrice.price;
+      nextDrawing.endPrice = nextPrice.price;
+    } else if (params.drag.handle === "aux") {
+      nextDrawing.endTime = nextTime.time;
+      nextDrawing.stopPrice = nextPrice.price;
+    }
+  } else if (params.drag.handle === "start") {
     nextDrawing.startTime = nextTime.time;
     nextDrawing.startPrice = nextPrice.price;
   } else {

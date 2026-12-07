@@ -19,7 +19,7 @@ export type DragState = {
   logarithmic?: boolean;
 };
 
-export type DrawingDragHandle = "start" | "end";
+export type DrawingDragHandle = "start" | "end" | "aux" | "move";
 
 export type DrawingDragState = {
   drawingId: string;

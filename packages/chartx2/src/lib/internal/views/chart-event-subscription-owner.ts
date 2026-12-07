@@ -2,6 +2,7 @@ import type {
   PhaseOneChartTypeChangeHandler,
   PhaseOneClickHandler,
   PhaseOneCrosshairMoveHandler,
+  PhaseOneDrawingMutationHandler,
   PhaseOneDrawingSelectionChangeHandler,
   PhaseOneMarkerGeometryHandler,
   PhaseOnePaneEventHandler,
@@ -14,6 +15,8 @@ export function createChartEventSubscriptionOwner(deps: {
   unsubscribeClick(handler: PhaseOneClickHandler): void;
   subscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
   unsubscribeDrawingSelectionChange(handler: PhaseOneDrawingSelectionChangeHandler): void;
+  subscribeDrawingMutation?: (handler: PhaseOneDrawingMutationHandler) => void;
+  unsubscribeDrawingMutation?: (handler: PhaseOneDrawingMutationHandler) => void;
   subscribePaneEvents(handler: PhaseOnePaneEventHandler): void;
   unsubscribePaneEvents(handler: PhaseOnePaneEventHandler): void;
   subscribeChartTypeChange(handler: PhaseOneChartTypeChangeHandler): void;
@@ -28,6 +31,8 @@ export function createChartEventSubscriptionOwner(deps: {
     unsubscribeClick: deps.unsubscribeClick,
     subscribeDrawingSelectionChange: deps.subscribeDrawingSelectionChange,
     unsubscribeDrawingSelectionChange: deps.unsubscribeDrawingSelectionChange,
+    subscribeDrawingMutation: deps.subscribeDrawingMutation,
+    unsubscribeDrawingMutation: deps.unsubscribeDrawingMutation,
     subscribePaneEvents: deps.subscribePaneEvents,
     unsubscribePaneEvents: deps.unsubscribePaneEvents,
     subscribeChartTypeChange: deps.subscribeChartTypeChange,

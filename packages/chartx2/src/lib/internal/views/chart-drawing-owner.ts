@@ -28,6 +28,8 @@ import {
   resolveTrendLineDefaults as resolveTrendLineDefaultsUseCase,
 } from "./chart-drawing-state";
 import type {
+  PhaseOneDrawingExtras,
+  PhaseOneDrawingMutationEvent,
   PhaseOneDrawingPropertySchema,
   PhaseOneDrawingSelectionChangeHandler,
   PhaseOneDrawingStateSnapshot,
@@ -72,6 +74,8 @@ export type ChartDrawingDescriptor =
       kind: "horizontal-line";
       paneId: string;
       visible: boolean;
+      locked?: boolean;
+      externalId?: string;
       api: PhaseOneHorizontalLineDrawingApi;
       line: PriceLineState;
     } & DrawingMagnetState)
@@ -87,7 +91,7 @@ export type ChartDrawingDescriptor =
       endPrice: number;
       color: string;
       lineWidth: number;
-    } & DrawingMagnetState);
+    } & DrawingMagnetState & PhaseOneDrawingExtras);
 
 export type RestorableDrawingSnapshot =
   | {
@@ -123,6 +127,7 @@ type ViewDeps = {
   selectedDrawingId(): string | null;
   setSelectedDrawingId(id: string | null): void;
   notifySelectionChange(handlerEvent: PhaseOneSelectedDrawing): void;
+  notifyDrawingMutation?: (event: PhaseOneDrawingMutationEvent) => void;
   render(): void;
 };
 
@@ -151,6 +156,7 @@ export type ChartDrawingOwner = {
     options: PhaseOneHorizontalLineDrawingOptions | PhaseOneTrendLineDrawingOptions,
   ): void;
   clearSelectedDrawing(): void;
+  notifyDrawingUpdated?(id: string): void;
   restoreDrawings(drawings: readonly RestorableDrawingSnapshot[]): void;
 };
 
@@ -334,13 +340,29 @@ export function createChartDrawingOwner<PaneTarget>(
     selectDrawing,
     removeDrawing,
     removeSelectedDrawing: () => {
+      const selectedId = deps.view.selectedDrawingId();
+      const target = selectedId !== null ? getDrawingById(selectedId) : undefined;
+      if (target?.locked === true) {
+        return;
+      }
       removeSelectedDrawingRuntime({
-        selectedDrawingId: deps.view.selectedDrawingId(),
+        selectedDrawingId: selectedId,
         getById: (id) => getDrawingById(id),
         clearSelection: (shouldRender) => selectDrawing(null, shouldRender),
         removeByApi: removeDrawing,
         render,
       });
+      if (target !== undefined) {
+        deps.view.notifyDrawingMutation?.(
+          Object.freeze({
+            type: "removed",
+            id: target.id,
+            ...(target.externalId !== undefined ? { externalId: target.externalId } : {}),
+            kind: target.kind,
+            snapshot: null,
+          }),
+        );
+      }
     },
     cleanupStaleSelection: (shouldRender = false) => {
       const selectedDrawingId = deps.view.selectedDrawingId();
@@ -376,12 +398,57 @@ export function createChartDrawingOwner<PaneTarget>(
         }),
         deps.resolvePropertySchema,
       ),
-    applySelectedDrawingOptions: (options) =>
+    applySelectedDrawingOptions: (options) => {
       applySelectedDrawingOptionsPublic({
         selectedDrawingId: deps.view.selectedDrawingId(),
         getDrawingById: (id) => getDrawingById(id),
         options,
-      }),
+      });
+      const selectedId = deps.view.selectedDrawingId();
+      if (selectedId !== null) {
+        const updated = getDrawingById(selectedId);
+        if (updated !== undefined) {
+          const snapshot = getSelectedDrawingStatePublic({
+            selectedDrawingId: selectedId,
+            getDrawingById: (id) => getDrawingById(id),
+            snapshotDeps: {
+              getPaneIndex: deps.getPaneIndex,
+              resolveMagnetOptions: (drawing) => deps.resolveMagnetOptions(drawing as ChartDrawingDescriptor),
+            },
+          });
+          deps.view.notifyDrawingMutation?.(
+            Object.freeze({
+              type: "updated",
+              id: updated.id,
+              ...(updated.externalId !== undefined ? { externalId: updated.externalId } : {}),
+              kind: updated.kind,
+              snapshot,
+            }),
+          );
+        }
+      }
+    },
+    notifyDrawingUpdated: (id) => {
+      const updated = getDrawingById(id);
+      if (updated === undefined) return;
+      const snapshot = getSelectedDrawingStatePublic({
+        selectedDrawingId: id,
+        getDrawingById: (drawingId) => getDrawingById(drawingId),
+        snapshotDeps: {
+          getPaneIndex: deps.getPaneIndex,
+          resolveMagnetOptions: (drawing) => deps.resolveMagnetOptions(drawing as ChartDrawingDescriptor),
+        },
+      });
+      deps.view.notifyDrawingMutation?.(
+        Object.freeze({
+          type: "updated",
+          id: updated.id,
+          ...(updated.externalId !== undefined ? { externalId: updated.externalId } : {}),
+          kind: updated.kind,
+          snapshot,
+        }),
+      );
+    },
     clearSelectedDrawing: () => {
       clearSelectedDrawingPublic(() => selectDrawing(null));
     },

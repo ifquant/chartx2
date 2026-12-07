@@ -27,16 +27,30 @@ type ChartDrawingDescriptor<Api = unknown> = {
   kind: "horizontal-line" | "trend-line";
   paneId: string;
   visible: boolean;
+  locked?: boolean;
+  externalId?: string;
   api: Api;
+};
+
+type HorizontalLineDrawing<Api = unknown> = ChartDrawingDescriptor<Api> & {
+  kind: "horizontal-line";
+  line: {
+    price: number;
+    color?: string;
+  };
 };
 
 type TrendLineDrawing<Api = unknown> = ChartDrawingDescriptor<Api> & {
   kind: "trend-line";
   color: string;
+  shape?: string;
   startTime: number;
   startPrice: number;
   endTime: number;
   endPrice: number;
+  channelOffsetPrice?: number;
+  targetPrice?: number;
+  stopPrice?: number;
 };
 
 export function requireActiveDrawingByApi<Api, Drawing extends ChartDrawingDescriptor<Api>>(
@@ -99,7 +113,7 @@ export function removeSelectedActiveDrawing<Drawing extends ChartDrawingDescript
   removeSelectedDrawing(params);
 }
 
-export function resolveSelectedTrendLineDrag<Drawing extends TrendLineDrawing>(
+export function resolveSelectedTrendLineDrag<Drawing extends HorizontalLineDrawing | TrendLineDrawing>(
   params: {
     point: PanePoint;
     paneFrames: readonly PaneFrame[];
@@ -115,11 +129,11 @@ export function resolveSelectedTrendLineDrag<Drawing extends TrendLineDrawing>(
   const selectedDrawing =
     params.selectedDrawingId === null
       ? null
-      : params.getById(params.selectedDrawingId);
+      : (params.getById(params.selectedDrawingId) ?? null);
   return resolveSelectedTrendLineDragHandle({
     point: params.point,
     paneFrames: params.paneFrames,
-    selectedDrawing: selectedDrawing?.kind === "trend-line" ? selectedDrawing : null,
+    selectedDrawing: selectedDrawing as never,
     primaryPriceScale: params.primaryPriceScale,
     getSecondaryPriceScale: params.getSecondaryPriceScale,
     axisBars: params.axisBars,
@@ -128,7 +142,7 @@ export function resolveSelectedTrendLineDrag<Drawing extends TrendLineDrawing>(
   });
 }
 
-export function applyActiveTrendLineDrag<Drawing extends TrendLineDrawing>(
+export function applyActiveTrendLineDrag<Drawing extends HorizontalLineDrawing | TrendLineDrawing>(
   params: {
     drag: DrawingDragState;
     point: PanePoint;
@@ -156,8 +170,42 @@ export function applyActiveTrendLineDrag<Drawing extends TrendLineDrawing>(
   },
 ): void {
   const drawing = params.getById(params.drag.drawingId);
-  if (drawing === undefined || drawing.kind !== "trend-line") {
+  if (drawing === undefined || drawing.locked === true) {
     params.clearDrawingSnapGuide();
+    return;
+  }
+
+  if (drawing.kind === "horizontal-line") {
+    const paneFrame = params.paneFrames.find((entry) => entry.id === drawing.paneId);
+    if (paneFrame === undefined) {
+      params.clearDrawingSnapGuide();
+      return;
+    }
+    const localY = params.point.y - paneFrame.top;
+    const priceScale = paneFrame.kind === "primary"
+      ? params.primaryPriceScale
+      : params.getSecondaryPriceScale(paneFrame.id);
+    if (priceScale === undefined) {
+      params.clearDrawingSnapGuide();
+      return;
+    }
+    const nextPrice = params.resolveSnappedPrice(params.point.x, localY, drawing, priceScale);
+    if (nextPrice === null) {
+      params.clearDrawingSnapGuide();
+      return;
+    }
+    drawing.line.price = nextPrice.price;
+    params.setDrawingSnapGuide(
+      params.drawingOptions.magnetGuideVisible && nextPrice.snapped
+        ? {
+            paneId: drawing.paneId,
+            color: drawing.line.color ?? "#38bdf8",
+            price: nextPrice.price,
+            source: nextPrice.source,
+            time: null,
+          }
+        : null,
+    );
     return;
   }
 
@@ -169,8 +217,9 @@ export function applyActiveTrendLineDrag<Drawing extends TrendLineDrawing>(
     primaryPriceScale: params.primaryPriceScale,
     getSecondaryPriceScale: params.getSecondaryPriceScale,
     drawingOptions: params.drawingOptions,
-    resolveSnappedTime: params.resolveSnappedTime,
-    resolveSnappedPrice: params.resolveSnappedPrice,
+    resolveSnappedTime: (localX, nextDrawing) => params.resolveSnappedTime(localX, nextDrawing as Drawing),
+    resolveSnappedPrice: (localX, localY, nextDrawing, priceScale) =>
+      params.resolveSnappedPrice(localX, localY, nextDrawing as Drawing, priceScale),
   });
 
   params.setDrawingSnapGuide(nextState.snapGuide);
@@ -182,4 +231,13 @@ export function applyActiveTrendLineDrag<Drawing extends TrendLineDrawing>(
   drawing.startPrice = nextState.nextDrawing.startPrice;
   drawing.endTime = nextState.nextDrawing.endTime;
   drawing.endPrice = nextState.nextDrawing.endPrice;
+  if (nextState.nextDrawing.channelOffsetPrice !== undefined) {
+    drawing.channelOffsetPrice = nextState.nextDrawing.channelOffsetPrice;
+  }
+  if (nextState.nextDrawing.targetPrice !== undefined) {
+    drawing.targetPrice = nextState.nextDrawing.targetPrice;
+  }
+  if (nextState.nextDrawing.stopPrice !== undefined) {
+    drawing.stopPrice = nextState.nextDrawing.stopPrice;
+  }
 }

@@ -82,12 +82,20 @@ export function drawPriceLines(
       continue;
     }
 
+    context.setLineDash(
+      line.lineStyle === "solid"
+        ? []
+        : line.lineStyle === "dotted"
+          ? [2, 3]
+          : [4, 4],
+    );
     context.strokeStyle = line.color;
     context.lineWidth = line.lineWidth;
     context.beginPath();
     context.moveTo(0, y);
     context.lineTo(paneWidth, y);
     context.stroke();
+    context.setLineDash([]);
 
     const formattedPrice = formatPriceAxisLabel(line.price, formatter);
     const label = line.title.trim() === "" ? formattedPrice : `${line.title} ${formattedPrice}`;

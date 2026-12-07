@@ -92,7 +92,9 @@ export function createChartInteractionHandlers<Readout>(deps: {
     point: PanePoint,
     layout: LayoutGeometry,
     paneFrames: readonly PaneFrame[],
+    modifiers?: { ctrlOrMetaKey?: boolean },
   ): void;
+  onDrawingDragEnd?: (drawingId: string) => void;
   focusCanvas(): void;
   renderCanvas(canvas: HTMLCanvasElement): void;
   renderOverlayCanvas?: (canvas: HTMLCanvasElement) => void;
@@ -207,8 +209,8 @@ export function createChartInteractionHandlers<Readout>(deps: {
         setCrosshair: (point) => {
           deps.setCrosshair(point);
         },
-        applyDrawingDrag: (dragState, point, layout, paneFrames) => {
-          deps.applyDrawingDrag(dragState, point, layout, paneFrames as readonly PaneFrame[]);
+        applyDrawingDrag: (dragState, point, layout, paneFrames, modifiers) => {
+          deps.applyDrawingDrag(dragState, point, layout, paneFrames as readonly PaneFrame[], modifiers);
         },
         setCursor,
         render: renderIfAttached,
@@ -344,6 +346,8 @@ export function createChartInteractionHandlers<Readout>(deps: {
         releasePointerCapture: (pointerId) => {
           deps.getCanvas()?.releasePointerCapture(pointerId);
         },
+        getDrawingDragId: () => deps.getDrawingDragState()?.drawingId ?? null,
+        onDrawingDragEnd: deps.onDrawingDragEnd,
         clearDragState: () => {
           deps.setDragState(null);
         },

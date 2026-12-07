@@ -51,6 +51,7 @@ type RequiredDrawingMagnetSources = Required<NonNullable<NonNullable<PhaseOneCha
 
 type RequiredDrawingOptions = {
   magnetEnabled: boolean;
+  magnetMode?: "off" | "weak" | "strong";
   magnetGuideVisible: boolean;
   magnetLabelVisible: boolean;
   magnetTolerancePx: number;
@@ -246,7 +247,11 @@ export function createDefaultVolumeOptions(): Required<PhaseOneVolumeSeriesOptio
   };
 }
 
-export function createDefaultPriceLineOptions(): Required<PhaseOnePriceLineOptions> {
+export type RequiredPriceLineOptions = Required<Omit<PhaseOnePriceLineOptions, "lineStyle">> & {
+  lineStyle?: PhaseOnePriceLineOptions["lineStyle"];
+};
+
+export function createDefaultPriceLineOptions(): RequiredPriceLineOptions {
   return {
     price: 0,
     color: "rgba(16, 16, 16, 0.48)",

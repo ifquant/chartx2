@@ -6,12 +6,14 @@ import {
   type PhaseOneMainChartType,
   type PhaseOneMainStyleSchemaId,
   type PointFigureStyleOptionsState,
+  type RangeStyleOptionsState,
   type RenkoStyleOptionsState,
 } from "../model";
 
 export type MainSeriesSourceDefaults = {
   lineBreakOptions: { lineCount: number };
   renkoOptions: Required<RenkoStyleOptionsState>;
+  rangeOptions?: Required<RangeStyleOptionsState>;
   pointFigureOptions: Required<PointFigureStyleOptionsState>;
   kagiOptions: Required<KagiStyleOptionsState>;
 };
@@ -51,6 +53,10 @@ export function createMainSeriesSourceState<
     renkoOptions: {
       boxSize: params.defaults.renkoOptions.boxSize,
       boxSizeMode: params.defaults.renkoOptions.boxSizeMode,
+    },
+    rangeOptions: {
+      rangeSize: params.defaults.rangeOptions?.rangeSize ?? null,
+      rangeSizeMode: params.defaults.rangeOptions?.rangeSizeMode ?? "auto",
     },
     pointFigureOptions: {
       boxSize: params.defaults.pointFigureOptions.boxSize,

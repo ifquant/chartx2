@@ -63,6 +63,7 @@ export function createPrimarySeriesApi(
     case "hlc-area":
     case "heikin-ashi":
     case "renko":
+    case "range":
       return createPrimaryCandlestickSeriesApi(deps);
     case "bar":
     case "hlc-bars":

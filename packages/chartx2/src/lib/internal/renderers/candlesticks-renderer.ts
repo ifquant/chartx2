@@ -8,6 +8,7 @@ export type CandlestickItem = {
   closeY: Coordinate;
   isUp: boolean;
   bodyWidth?: number;
+  overrideColor?: string;
 };
 
 export type CandlesticksRendererData = {
@@ -53,7 +54,7 @@ export class CandlesticksRenderer {
       context.lineWidth = 1;
       for (let i = 0; i < count; i += 1) {
         const item = items[i]!;
-        if (!item.isUp) continue;
+        if (!item.isUp || item.overrideColor !== undefined) continue;
         const bodyTop = Math.min(item.openY, item.closeY);
         const bodyHeight = Math.max(1, Math.max(item.openY, item.closeY) - bodyTop);
         const bodyWidth = item.bodyWidth !== undefined ? Math.max(3, Math.floor(item.bodyWidth)) : defaultBodyWidth;
@@ -69,7 +70,7 @@ export class CandlesticksRenderer {
       context.fillStyle = data.upColor;
       for (let i = 0; i < count; i += 1) {
         const item = items[i]!;
-        if (!item.isUp) continue;
+        if (!item.isUp || item.overrideColor !== undefined) continue;
         const bodyTop = Math.min(item.openY, item.closeY);
         const bodyHeight = Math.max(1, Math.max(item.openY, item.closeY) - bodyTop);
         const bodyWidth = item.bodyWidth !== undefined ? Math.max(3, Math.floor(item.bodyWidth)) : defaultBodyWidth;
@@ -87,11 +88,28 @@ export class CandlesticksRenderer {
     context.fillStyle = data.downColor;
     for (let i = 0; i < count; i += 1) {
       const item = items[i]!;
-      if (item.isUp) continue;
+      if (item.isUp || item.overrideColor !== undefined) continue;
       const bodyTop = Math.min(item.openY, item.closeY);
       const bodyHeight = Math.max(1, Math.max(item.openY, item.closeY) - bodyTop);
       const bodyWidth = item.bodyWidth !== undefined ? Math.max(3, Math.floor(item.bodyWidth)) : defaultBodyWidth;
       const x = Math.round(item.x);
+      context.fillRect(
+        Math.round(x - bodyWidth / 2),
+        Math.round(bodyTop),
+        bodyWidth,
+        Math.round(bodyHeight),
+      );
+    }
+
+    // Pass 4: strategy/indicator per-bar override colors (`barcolor`).
+    for (let i = 0; i < count; i += 1) {
+      const item = items[i]!;
+      if (item.overrideColor === undefined) continue;
+      const bodyTop = Math.min(item.openY, item.closeY);
+      const bodyHeight = Math.max(1, Math.max(item.openY, item.closeY) - bodyTop);
+      const bodyWidth = item.bodyWidth !== undefined ? Math.max(3, Math.floor(item.bodyWidth)) : defaultBodyWidth;
+      const x = Math.round(item.x);
+      context.fillStyle = item.overrideColor;
       context.fillRect(
         Math.round(x - bodyWidth / 2),
         Math.round(bodyTop),

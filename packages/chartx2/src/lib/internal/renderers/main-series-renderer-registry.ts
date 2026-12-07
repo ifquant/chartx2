@@ -54,6 +54,7 @@ export type MainSeriesRendererRequest = {
   options: Record<string, unknown>;
   inputData: readonly OhlcDataPoint<number>[];
   visuals: ReadonlyMap<number, MainSeriesRendererVisual>;
+  barColorByTime?: ReadonlyMap<number, string> | null;
   runtime: MainSeriesRendererRuntime;
 };
 
@@ -61,7 +62,12 @@ type MainSeriesRendererExecutor = (request: MainSeriesRendererRequest) => void;
 
 export const MAIN_SERIES_RENDERERS: Record<PhaseOneMainSeriesRenderer, MainSeriesRendererExecutor> = {
   line: (request) => {
-    const options = request.options as { color: string; lineWidth: number };
+    const options = request.options as {
+      color: string;
+      lineWidth: number;
+      plotStyle?: "line" | "stepline" | "dots";
+      lineStyle?: "solid" | "dashed" | "dotted";
+    };
     const lineItems = request.rows.map((row): LineItem => ({
       x: request.timeToX(row.index),
       y: request.priceToY(row.value[PlotRowValueIndex.Close]),
@@ -71,7 +77,8 @@ export const MAIN_SERIES_RENDERERS: Record<PhaseOneMainSeriesRenderer, MainSerie
       items: lineItems,
       lineColor: options.color,
       lineWidth: options.lineWidth,
-      mode: "line",
+      mode: options.plotStyle ?? "line",
+      lineStyle: options.lineStyle ?? "solid",
       showMarkers: false,
     });
   },
@@ -359,6 +366,7 @@ function inferKagiLineStates(rows: readonly PlotRow<number>[]): boolean[] {
 }
 
 function buildBarItems(request: MainSeriesRendererRequest): BarItem[] {
+  const colorMap = request.barColorByTime;
   return request.rows.map((row): BarItem => ({
     x: request.timeToX(row.index),
     openY: request.priceToY(row.value[PlotRowValueIndex.Open]),
@@ -366,6 +374,7 @@ function buildBarItems(request: MainSeriesRendererRequest): BarItem[] {
     lowY: request.priceToY(row.value[PlotRowValueIndex.Low]),
     closeY: request.priceToY(row.value[PlotRowValueIndex.Close]),
     isUp: row.value[PlotRowValueIndex.Close] >= row.value[PlotRowValueIndex.Open],
+    overrideColor: colorMap?.get(Math.floor(row.time)),
   }));
 }
 
@@ -376,6 +385,7 @@ function drawCandlestickFamily(
   scaleVolumeWidth = false,
 ): void {
   const options = request.options as { upColor: string; downColor: string; wickColor: string };
+  const colorMap = request.barColorByTime;
   const volumeWidthScale = scaleVolumeWidth
     ? buildVolumeWidthScale(request.rows, request.inputData, request.barWidth)
     : null;
@@ -387,6 +397,7 @@ function drawCandlestickFamily(
     closeY: request.priceToY(row.value[PlotRowValueIndex.Close]),
     isUp: row.value[PlotRowValueIndex.Close] >= row.value[PlotRowValueIndex.Open],
     bodyWidth: volumeWidthScale?.get(row.time),
+    overrideColor: colorMap?.get(Math.floor(row.time)),
   }));
 
   request.runtime.candlesRenderer.draw(request.context, {

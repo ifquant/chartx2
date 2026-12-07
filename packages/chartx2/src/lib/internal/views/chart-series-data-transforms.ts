@@ -86,6 +86,7 @@ export function applyMainSeriesBuilderData(
   return applyMainSeriesBuilder(source.builder, data, {
     lineBreakOptions: source.lineBreakOptions,
     renkoOptions: source.renkoOptions,
+    rangeOptions: source.rangeOptions,
     pointFigureOptions: source.pointFigureOptions,
     kagiOptions: source.kagiOptions,
   });

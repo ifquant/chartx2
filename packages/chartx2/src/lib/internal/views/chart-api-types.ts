@@ -219,6 +219,48 @@ export type PhaseOneClickEvent = PhaseOneReadoutDetail & {
   point: PanePoint | null;
 };
 export type PhaseOneClickHandler = (event: PhaseOneClickEvent) => void;
+export type PhaseOneBandFillPoint = {
+  time: number;
+  upper: number;
+  lower: number;
+};
+
+export type PhaseOneBandFill = {
+  id: string;
+  upperColor?: string;
+  lowerColor?: string;
+  opacity?: number;
+  data: readonly PhaseOneBandFillPoint[];
+};
+
+export type PhaseOneBgBand = {
+  id: string;
+  startTime: number;
+  endTime: number;
+  color: string;
+  opacity?: number;
+  label?: string;
+};
+
+export type PhaseOneBarColor = {
+  time: number;
+  color: string;
+};
+
+export type PhaseOneTradeConnector = {
+  id: string;
+  side: "long" | "short";
+  entryTime: number;
+  entryPrice: number;
+  exitTime: number;
+  exitPrice: number;
+  pnl?: number;
+  label?: string;
+  color?: string;
+};
+
+export type PhaseOneOverlayPlotStyle = "line" | "stepline" | "dots";
+
 export type PhaseOneChartOptions = {
   layout?: {
     backgroundColor?: string;
@@ -270,6 +312,10 @@ export type PhaseOneChartOptions = {
     sessionBreakColor?: string;
     countdownText?: string | null;
     syncedCrosshairTime?: number | null;
+    bandFills?: readonly PhaseOneBandFill[];
+    bgBands?: readonly PhaseOneBgBand[];
+    barColors?: readonly PhaseOneBarColor[];
+    tradeConnectors?: readonly PhaseOneTradeConnector[];
   };
 };
 
@@ -287,6 +333,8 @@ export type PhaseOneCandlestickSeriesOptions = PhaseOneSeriesFormatterOptions & 
   lineBreakCount?: number;
   renkoBoxSize?: number | null;
   renkoBoxSizeMode?: "auto" | "fixed";
+  rangeSize?: number | null;
+  rangeSizeMode?: "auto" | "fixed";
   pointFigureBoxSize?: number | null;
   pointFigureBoxSizeMode?: "auto" | "fixed" | "atr" | "percentage" | "traditional";
   pointFigureBoxSizeScale?: number;
@@ -303,6 +351,8 @@ export type PhaseOneBarSeriesOptions = PhaseOneSeriesFormatterOptions & {
 export type PhaseOneLineSeriesOptions = PhaseOneSeriesFormatterOptions & {
   color?: string;
   lineWidth?: number;
+  plotStyle?: PhaseOneOverlayPlotStyle;
+  lineStyle?: PhaseOneDrawingLineStyle;
   kagiYangColor?: string;
   kagiYinColor?: string;
   kagiYangLineWidth?: number;

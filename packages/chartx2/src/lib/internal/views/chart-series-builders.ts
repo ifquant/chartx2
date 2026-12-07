@@ -42,20 +42,32 @@ type SeriesMarkerState = {
 
 type ChartSeriesKind = "candlestick" | "line" | "area" | "baseline" | "bar" | "histogram" | "volume";
 
+type DefaultCandlestickOptions = Omit<
+  Required<PhaseOneCandlestickSeriesOptions>,
+  "rangeSize" | "rangeSizeMode"
+> &
+  Pick<PhaseOneCandlestickSeriesOptions, "rangeSize" | "rangeSizeMode">;
+
+type DefaultLineOptions = Omit<
+  Required<PhaseOneLineSeriesOptions>,
+  "plotStyle" | "lineStyle"
+> &
+  Pick<PhaseOneLineSeriesOptions, "plotStyle" | "lineStyle">;
+
 type MainSeriesSourceState = {
   options:
-    | Required<PhaseOneCandlestickSeriesOptions>
+    | DefaultCandlestickOptions
     | Required<PhaseOneBarSeriesOptions>
-    | Required<PhaseOneLineSeriesOptions>
+    | DefaultLineOptions
     | Required<PhaseOneAreaSeriesOptions>
     | Required<PhaseOneBaselineSeriesOptions>
     | Required<PhaseOneHistogramSeriesOptions>;
 };
 
 type BuilderOptionDefaults = {
-  candlestickOptions: Required<PhaseOneCandlestickSeriesOptions>;
+  candlestickOptions: DefaultCandlestickOptions;
   barOptions: Required<PhaseOneBarSeriesOptions>;
-  lineOptions: Required<PhaseOneLineSeriesOptions>;
+  lineOptions: DefaultLineOptions;
   areaOptions: Required<PhaseOneAreaSeriesOptions>;
   baselineOptions: Required<PhaseOneBaselineSeriesOptions>;
   histogramOptions: Required<PhaseOneHistogramSeriesOptions>;
@@ -91,9 +103,9 @@ export function createSeriesOptions(
   kind: ChartSeriesKind,
   defaults: BuilderOptionDefaults,
 ):
-  | Required<PhaseOneCandlestickSeriesOptions>
+  | DefaultCandlestickOptions
   | Required<PhaseOneBarSeriesOptions>
-  | Required<PhaseOneLineSeriesOptions>
+  | DefaultLineOptions
   | Required<PhaseOneAreaSeriesOptions>
   | Required<PhaseOneBaselineSeriesOptions>
   | Required<PhaseOneHistogramSeriesOptions>
@@ -123,9 +135,9 @@ export function createMainSeriesOptions(
     optionSurface(styleSchemaId: PhaseOneMainStyleSchemaId): "candlestick" | "bar" | "line" | "area" | "baseline" | "histogram";
   },
 ):
-  | Required<PhaseOneCandlestickSeriesOptions>
+  | DefaultCandlestickOptions
   | Required<PhaseOneBarSeriesOptions>
-  | Required<PhaseOneLineSeriesOptions>
+  | DefaultLineOptions
   | Required<PhaseOneAreaSeriesOptions>
   | Required<PhaseOneBaselineSeriesOptions>
   | Required<PhaseOneHistogramSeriesOptions> {
@@ -157,8 +169,8 @@ export function createMainSourceState<Api>(
     api: Api;
   },
   defaults: {
-    candlestickOptions: Required<PhaseOneCandlestickSeriesOptions>;
-    lineOptions: Required<PhaseOneLineSeriesOptions>;
+    candlestickOptions: DefaultCandlestickOptions;
+    lineOptions: DefaultLineOptions;
   },
   deps: {
     createMainSeriesOptions(styleSchemaId: PhaseOneMainStyleSchemaId): MainSeriesSourceState["options"];
@@ -197,6 +209,10 @@ export function createMainSourceState<Api>(
       renkoOptions: {
         boxSize: defaults.candlestickOptions.renkoBoxSize,
         boxSizeMode: defaults.candlestickOptions.renkoBoxSizeMode,
+      },
+      rangeOptions: {
+        rangeSize: defaults.candlestickOptions.rangeSize ?? null,
+        rangeSizeMode: defaults.candlestickOptions.rangeSizeMode ?? "auto",
       },
       pointFigureOptions: {
         boxSize: defaults.candlestickOptions.pointFigureBoxSize,

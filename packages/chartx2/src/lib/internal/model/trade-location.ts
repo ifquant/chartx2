@@ -8,12 +8,14 @@ import {
   buildKagiData,
   buildLineBreakData,
   buildPointFigureData,
+  buildRangeBarData,
   buildRenkoData,
 } from "./main-series-builders";
 import type { PhaseOneMainChartType } from "./main-series-chart-types";
 import type {
   KagiStyleOptionsState,
   PointFigureStyleOptionsState,
+  RangeStyleOptionsState,
   RenkoStyleOptionsState,
 } from "./main-series-style-options";
 
@@ -65,6 +67,7 @@ export type PhaseOneTradeLocationContext = {
   inputData: readonly OhlcDataPoint<number>[];
   lineBreakOptions: { lineCount: number };
   renkoOptions: Required<RenkoStyleOptionsState>;
+  rangeOptions?: Required<RangeStyleOptionsState>;
   pointFigureOptions: Required<PointFigureStyleOptionsState>;
   kagiOptions: Required<KagiStyleOptionsState>;
 };
@@ -155,6 +158,12 @@ function resolveTradeLocationRows(
 
   if (context.chartType === "renko") {
     const rows = buildRenkoData(context.inputData, context.renkoOptions);
+    const sequence = createCompressedPriceBasedChartBarSequence(createPlotRows(rows));
+    return toTradeLocationRows(rows, sequence.bars);
+  }
+
+  if (context.chartType === "range") {
+    const rows = buildRangeBarData(context.inputData, context.rangeOptions);
     const sequence = createCompressedPriceBasedChartBarSequence(createPlotRows(rows));
     return toTradeLocationRows(rows, sequence.bars);
   }

@@ -5,6 +5,7 @@ type MainSeriesStateTarget = {
   options: Record<string, unknown>;
   lineBreakOptions: MainSeriesStateSnapshot["lineBreakOptions"];
   renkoOptions: MainSeriesStateSnapshot["renkoOptions"];
+  rangeOptions?: MainSeriesStateSnapshot["rangeOptions"];
   pointFigureOptions: MainSeriesStateSnapshot["pointFigureOptions"];
   kagiOptions: MainSeriesStateSnapshot["kagiOptions"];
 };
@@ -21,6 +22,7 @@ export function buildMainSeriesStateSnapshot(
     options: source.options,
     lineBreakOptions: source.lineBreakOptions,
     renkoOptions: source.renkoOptions,
+    rangeOptions: source.rangeOptions,
     pointFigureOptions: source.pointFigureOptions,
     kagiOptions: source.kagiOptions,
   });
@@ -45,6 +47,7 @@ type MainSeriesApplySource = {
   options: Record<string, unknown>;
   lineBreakOptions: MainSeriesStateSnapshot["lineBreakOptions"];
   renkoOptions: MainSeriesStateSnapshot["renkoOptions"];
+  rangeOptions?: MainSeriesStateSnapshot["rangeOptions"];
   pointFigureOptions: MainSeriesStateSnapshot["pointFigureOptions"];
   kagiOptions: MainSeriesStateSnapshot["kagiOptions"];
 };
@@ -64,6 +67,7 @@ export function applyMainSeriesStateSnapshot<Api, Source extends MainSeriesApply
   source.options = deps.createOptions(source.styleSchemaId);
   const lineBreakOptions = state.lineBreakOptions ?? source.lineBreakOptions;
   const renkoOptions = state.renkoOptions ?? source.renkoOptions;
+  const rangeOptions = state.rangeOptions ?? source.rangeOptions;
   const pointFigureOptions = state.pointFigureOptions ?? source.pointFigureOptions;
   const kagiOptions = state.kagiOptions ?? source.kagiOptions;
 
@@ -78,6 +82,12 @@ export function applyMainSeriesStateSnapshot<Api, Source extends MainSeriesApply
     boxSize: renkoOptions.boxSize !== null && renkoOptions.boxSize > 0 ? renkoOptions.boxSize : null,
     boxSizeMode: renkoOptions.boxSizeMode,
   };
+  if (rangeOptions !== undefined) {
+    source.rangeOptions = {
+      rangeSize: rangeOptions.rangeSize !== null && rangeOptions.rangeSize > 0 ? rangeOptions.rangeSize : null,
+      rangeSizeMode: rangeOptions.rangeSizeMode,
+    };
+  }
   source.pointFigureOptions = {
     boxSize:
       pointFigureOptions.boxSize !== null && pointFigureOptions.boxSize > 0

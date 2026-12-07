@@ -45,7 +45,14 @@ import {
   buildPrimaryPaneDecorations as buildPrimaryPaneDecorationsUseCase,
   buildSecondaryPaneDecorations as buildSecondaryPaneDecorationsUseCase,
 } from "./chart-pane-decorations";
-import { drawPriceLines, drawSeriesMarkers, drawTradeLocationOverlay } from "./chart-pane-decoration-render";
+import {
+  drawPriceLines,
+  drawPrimaryBandFills,
+  drawPrimaryBgBands,
+  drawSeriesMarkers,
+  drawTradeConnectors,
+  drawTradeLocationOverlay,
+} from "./chart-pane-decoration-render";
 import { drawDrawingSnapGuide, drawPaneDrawings } from "./chart-pane-drawing-render";
 import { resolveDrawingTimeCoordinate } from "./chart-drawing-geometry";
 import {
@@ -63,7 +70,16 @@ import {
   buildReadoutSeriesForPane as buildReadoutSeriesForPaneUseCase,
   buildReadoutSeriesForPrimary as buildReadoutSeriesForPrimaryUseCase,
 } from "./chart-readout-series";
-import type { PhaseOneReadoutBody, PhaseOneReadoutDetail, PhaseOneReadoutSeriesDetail, PhaseOneSeriesMarkerGeometry } from "./chart-api-types";
+import type {
+  PhaseOneBandFill,
+  PhaseOneBarColor,
+  PhaseOneBgBand,
+  PhaseOneReadoutBody,
+  PhaseOneReadoutDetail,
+  PhaseOneReadoutSeriesDetail,
+  PhaseOneSeriesMarkerGeometry,
+  PhaseOneTradeConnector,
+} from "./chart-api-types";
 import type { ChartxVisualTheme } from "../../visual-theme";
 
 type Layout = {
@@ -186,6 +202,10 @@ type ChartDisplayOptionsLike = {
   sessionBreakColor: string;
   countdownText: string | null;
   syncedCrosshairTime?: number | null;
+  bandFills?: readonly PhaseOneBandFill[];
+  bgBands?: readonly PhaseOneBgBand[];
+  barColors?: readonly PhaseOneBarColor[];
+  tradeConnectors?: readonly PhaseOneTradeConnector[];
 };
 
 type RendererRuntime = {
@@ -572,6 +592,15 @@ export function createChartRenderCoordinator(deps: {
       if (culledRows.length === 0) {
         return;
       }
+      const barColorsList = state.role === "main-series" ? deps.getDisplayOptions?.()?.barColors : undefined;
+      let barColorByTime: Map<number, string> | null = null;
+      if (barColorsList && barColorsList.length > 0) {
+        barColorByTime = new Map<number, string>();
+        for (let i = 0; i < barColorsList.length; i += 1) {
+          const entry = barColorsList[i]!;
+          barColorByTime.set(Math.floor(entry.time), entry.color);
+        }
+      }
       drawMainSeriesRenderer({
         context,
         renderer,
@@ -585,6 +614,7 @@ export function createChartRenderCoordinator(deps: {
         options: state.options,
         inputData: state.inputData,
         visuals: state.visuals as never,
+        barColorByTime,
         runtime: deps.getRendererRuntime() as never,
       });
     },
@@ -854,6 +884,28 @@ export function createChartRenderCoordinator(deps: {
               visibleRange: activeVisibleRange,
             });
 
+            const resolvePrimaryTimeX = (time: number) =>
+              resolveDrawingTimeCoordinate(time, contextSnapshot.barSequence.axisBars, timeScale);
+            if (displayOptions?.bgBands && displayOptions.bgBands.length > 0) {
+              drawPrimaryBgBands(
+                baseContext,
+                displayOptions.bgBands,
+                paneWidth,
+                pane.height,
+                resolvePrimaryTimeX,
+              );
+            }
+            if (displayOptions?.bandFills && displayOptions.bandFills.length > 0) {
+              drawPrimaryBandFills(
+                baseContext,
+                displayOptions.bandFills,
+                paneWidth,
+                primaryPriceScale,
+                resolvePrimaryTimeX,
+                visualTheme.colors.primarySeries,
+              );
+            }
+
             renderPrimaryPaneContentUseCase({
               hasPrimaryData: primaryRows.length > 0,
               mainSourceExists: mainSource !== null,
@@ -923,6 +975,21 @@ export function createChartRenderCoordinator(deps: {
                     backgroundColor: deps.backgroundColor(),
                   },
                 );
+                if (displayOptions?.tradeConnectors && displayOptions.tradeConnectors.length > 0) {
+                  drawTradeConnectors(
+                    baseContext,
+                    displayOptions.tradeConnectors,
+                    paneWidth,
+                    pane.height,
+                    primaryPriceScale,
+                    resolvePrimaryTimeX,
+                    {
+                      positiveColor: visualTheme.colors.positive,
+                      negativeColor: visualTheme.colors.negative,
+                      backgroundColor: deps.backgroundColor(),
+                    },
+                  );
+                }
               },
               drawDrawingSnapGuide: () => {
                 drawDrawingSnapGuide(

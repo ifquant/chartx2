@@ -6190,6 +6190,8 @@ function formatWorkbenchChartType(kind: WorkbenchMainChartType): string {
       return "Heikin Ashi";
     case "renko":
       return "Renko";
+    case "range":
+      return "Range";
     case "bar":
       return "Bar";
     case "hlc-bars":

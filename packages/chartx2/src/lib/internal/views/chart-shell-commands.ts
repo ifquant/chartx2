@@ -134,6 +134,18 @@ export function applyChartOptions(
     if (options.display.syncedCrosshairTime !== undefined) {
       deps.setDisplayOption("syncedCrosshairTime", options.display.syncedCrosshairTime);
     }
+    if (options.display.bandFills !== undefined) {
+      deps.setDisplayOption("bandFills", options.display.bandFills);
+    }
+    if (options.display.bgBands !== undefined) {
+      deps.setDisplayOption("bgBands", options.display.bgBands);
+    }
+    if (options.display.barColors !== undefined) {
+      deps.setDisplayOption("barColors", options.display.barColors);
+    }
+    if (options.display.tradeConnectors !== undefined) {
+      deps.setDisplayOption("tradeConnectors", options.display.tradeConnectors);
+    }
   }
 
   const onlyOverlayDisplayChange =
@@ -146,6 +158,10 @@ export function applyChartOptions(
     options.display.showCountdown === undefined &&
     options.display.timeframeSeconds === undefined &&
     options.display.sessionBreakColor === undefined &&
+    options.display.bandFills === undefined &&
+    options.display.bgBands === undefined &&
+    options.display.barColors === undefined &&
+    options.display.tradeConnectors === undefined &&
     (options.display.syncedCrosshairTime !== undefined || options.display.countdownText !== undefined);
 
   if (onlyOverlayDisplayChange && deps.renderOverlay !== undefined) {

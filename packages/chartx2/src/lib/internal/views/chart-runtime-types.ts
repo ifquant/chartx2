@@ -7,6 +7,7 @@ import type {
   PhaseOneMainSeriesRenderer,
   PhaseOneMainStyleSchemaId,
   PointFigureStyleOptionsState,
+  RangeStyleOptionsState,
   RenkoStyleOptionsState,
   SeriesDataStore,
   SeriesRuntimeFields,
@@ -124,9 +125,11 @@ export type ChartSeriesApi =
 export type BaseSeriesSourceState = SeriesRuntimeFields<
   PhaseOneCandlestickData,
   ChartSeriesApi,
-  | Required<PhaseOneCandlestickSeriesOptions>
+  | (Omit<Required<PhaseOneCandlestickSeriesOptions>, "rangeSize" | "rangeSizeMode"> &
+      Pick<PhaseOneCandlestickSeriesOptions, "rangeSize" | "rangeSizeMode">)
   | Required<PhaseOneBarSeriesOptions>
-  | Required<PhaseOneLineSeriesOptions>
+  | (Omit<Required<PhaseOneLineSeriesOptions>, "plotStyle" | "lineStyle"> &
+      Pick<PhaseOneLineSeriesOptions, "plotStyle" | "lineStyle">)
   | Required<PhaseOneAreaSeriesOptions>
   | Required<PhaseOneBaselineSeriesOptions>
   | Required<PhaseOneHistogramSeriesOptions>
@@ -142,6 +145,7 @@ export type MainSeriesSourceState = SourceDescriptor<ChartSeriesKind, ChartSerie
   inputData: readonly PhaseOneCandlestickData[];
   lineBreakOptions: { lineCount: number };
   renkoOptions: Required<RenkoStyleOptionsState>;
+  rangeOptions?: Required<RangeStyleOptionsState>;
   pointFigureOptions: Required<PointFigureStyleOptionsState>;
   kagiOptions: Required<KagiStyleOptionsState>;
   inputCapability: PhaseOneMainSeriesInputCapability;

@@ -269,6 +269,8 @@
   let lastAppliedVisiblePriceRangeKey: string | null = null;
   let lastAppliedTimeFormatter: ((time: number) => string) | null | undefined = undefined;
   let lastAppliedDisplaySignature: string | null = null;
+  let lastAppliedStrategyDecorSignature: string | null = null;
+  let lastAppliedChartTypeOptionsSignature: string | null = null;
   let lastCountdownSent: string | null = null;
   let lastAppliedPropScaleMode: PhaseOnePriceScaleMode | undefined = undefined;
   let lastAppliedPropInvertScale: boolean | undefined = undefined;
@@ -872,6 +874,8 @@
     lastAppliedVisiblePriceRangeKey = null;
     lastAppliedTimeFormatter = undefined;
     lastAppliedDisplaySignature = null;
+    lastAppliedStrategyDecorSignature = null;
+    lastAppliedChartTypeOptionsSignature = null;
     lastCountdownSent = null;
     lastAppliedPropScaleMode = undefined;
     lastAppliedPropInvertScale = undefined;
@@ -1178,6 +1182,49 @@
     });
   }
 
+  function applyModelStrategyDecorations(): void {
+    if (chart === null) {
+      return;
+    }
+    const bandFills = model.bandFills ?? [];
+    const bgBands = model.bgBands ?? [];
+    const barColors = model.barColors ?? [];
+    const tradeConnectors = model.tradeConnectors ?? [];
+    const sig = [
+      bandFills.map((b) => `${b.id}:${b.upperColor ?? ""}:${b.lowerColor ?? ""}:${b.opacity ?? ""}:${b.data.length}:${b.data.at(-1)?.time ?? ""}:${b.data.at(-1)?.upper ?? ""}`).join(","),
+      bgBands.map((b) => `${b.id}:${b.startTime}:${b.endTime}:${b.color}:${b.opacity ?? ""}`).join(","),
+      barColors.length > 0 ? `${barColors.length}:${barColors[0]?.time}:${barColors[0]?.color}:${barColors.at(-1)?.time}:${barColors.at(-1)?.color}` : "",
+      tradeConnectors.map((c) => `${c.id}:${c.entryTime}:${c.exitTime}:${c.pnl ?? ""}:${c.color ?? ""}`).join(","),
+    ].join("||");
+    if (sig === lastAppliedStrategyDecorSignature) {
+      return;
+    }
+    lastAppliedStrategyDecorSignature = sig;
+    chart.applyOptions({
+      display: {
+        bandFills,
+        bgBands,
+        barColors,
+        tradeConnectors,
+      },
+    });
+  }
+
+  function applyModelChartTypeOptions(): void {
+    if (candleSeries === null) {
+      return;
+    }
+    const opts = model.chartTypeOptions;
+    const sig = opts ? JSON.stringify(opts) : "";
+    if (sig === lastAppliedChartTypeOptionsSignature) {
+      return;
+    }
+    lastAppliedChartTypeOptionsSignature = sig;
+    if (opts !== undefined) {
+      candleSeries.applyOptions(opts as never);
+    }
+  }
+
   function applyModelScaleProps(): void {
     if (chart === null) {
       return;
@@ -1228,7 +1275,7 @@
       return "";
     }
     return resolvePhaseOneMarketChartOverlayLines(model)
-      .map((line) => `${line.id}:${line.color ?? ""}:${line.lineWidth ?? ""}`)
+      .map((line) => `${line.id}:${line.color ?? ""}:${line.lineWidth ?? ""}:${line.plotStyle ?? ""}:${line.lineStyle ?? ""}`)
       .join("|");
   }
 
@@ -1643,11 +1690,13 @@
       lastAppliedChartType = requestedChartType;
       chartTypeSwitched = true;
       lastMainSeriesTitle = "";
+      lastAppliedChartTypeOptionsSignature = null;
       if (wasLineLike && !isLineLikeChartType(requestedChartType)) {
         // Reload full OHLC bars when transitioning from single-value line back to OHLC candles/bars.
         lastAppliedBars = null;
       }
     }
+    applyModelChartTypeOptions();
     const nextTitle = `${model.symbol} ${model.timeframeLabel}`.trim();
     if (nextTitle !== lastMainSeriesTitle) {
       lastMainSeriesTitle = nextTitle;
@@ -1867,6 +1916,8 @@
           title: overlayLine.label || overlayLine.id,
           color: overlayLine.color ?? visualTheme.colors.primarySeries,
           lineWidth: overlayLine.lineWidth ?? 1,
+          plotStyle: overlayLine.plotStyle ?? "line",
+          lineStyle: overlayLine.lineStyle ?? "solid",
         });
         nextOverlaySeries.push(nextSeries);
       }
@@ -2002,6 +2053,7 @@
     };
 
     applyChartData();
+    applyModelStrategyDecorations();
     if (shouldPreserveViewport) {
       if (preservedScaleOpts !== null) {
         chart.priceScale().applyOptions({
@@ -2119,6 +2171,7 @@
     applyModelPriceScale();
     applyModelTimeFormatter();
     applyModelDisplayOptions();
+    applyModelStrategyDecorations();
     applyModelMagnetMode();
     applyModelSyncedCrosshair();
     applyChartData();
@@ -2245,6 +2298,10 @@
   data-phase-one-market-chart-surface-density={layout.density}
   data-phase-one-market-chart-surface-readout-position={layout.readoutPosition}
   data-phase-one-market-chart-surface-right-dock-mode={layout.rightDockMode}
+  data-band-fill-count={model.bandFills?.length ?? 0}
+  data-bg-band-count={model.bgBands?.length ?? 0}
+  data-bar-color-count={model.barColors?.length ?? 0}
+  data-trade-connector-count={model.tradeConnectors?.length ?? 0}
   data-price-line-count={resolvedPriceLines.length}
   data-drawing-count={resolvePhaseOneMarketChartDrawings(model).length}
   data-display-mode={resolvePhaseOneMarketChartDisplayMode(model)}

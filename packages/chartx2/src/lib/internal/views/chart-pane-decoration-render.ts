@@ -2,6 +2,11 @@ import { PriceScale, TimeScale, type Coordinate } from "../model";
 import { drawAxisTag } from "./chart-axis-tags";
 import { formatPriceAxisLabel } from "./chart-axis-format";
 import type { PriceLineState } from "./chart-price-line-runtime";
+import type {
+  PhaseOneBandFill,
+  PhaseOneBgBand,
+  PhaseOneTradeConnector,
+} from "./chart-api-types";
 
 type LayoutOptions = {
   axisLabelBackground: string;
@@ -369,4 +374,190 @@ function withAlpha(color: string, alpha: number): string {
 
 function toCoordinate(value: Coordinate | null): Coordinate {
   return (value ?? 0) as Coordinate;
+}
+
+export function drawPrimaryBgBands(
+  context: CanvasRenderingContext2D,
+  bgBands: readonly PhaseOneBgBand[],
+  paneWidth: number,
+  paneHeight: number,
+  resolveTimeX: (time: number) => number | null,
+): void {
+  if (bgBands.length === 0) {
+    return;
+  }
+  context.save();
+  context.font = '10px "SF Mono", "Menlo", monospace';
+  context.textBaseline = "top";
+  for (const band of bgBands) {
+    const x1 = resolveTimeX(band.startTime);
+    const x2 = resolveTimeX(band.endTime);
+    if (x1 === null || x2 === null || !Number.isFinite(x1) || !Number.isFinite(x2)) {
+      continue;
+    }
+    const left = Math.max(0, Math.min(x1, x2));
+    const right = Math.min(paneWidth, Math.max(x1, x2));
+    if (right <= left) {
+      continue;
+    }
+    const opacity = band.opacity ?? 0.12;
+    context.fillStyle = withAlpha(band.color, opacity);
+    context.fillRect(left, 0, Math.max(2, right - left), paneHeight);
+    if (band.label && right - left >= 28) {
+      context.fillStyle = withAlpha(band.color, Math.min(0.9, opacity + 0.55));
+      context.fillText(band.label, left + 4, 4);
+    }
+  }
+  context.restore();
+}
+
+export function drawPrimaryBandFills(
+  context: CanvasRenderingContext2D,
+  bandFills: readonly PhaseOneBandFill[],
+  paneWidth: number,
+  priceScale: PriceScale,
+  resolveTimeX: (time: number) => number | null,
+  defaultColor: string,
+): void {
+  if (bandFills.length === 0) {
+    return;
+  }
+  context.save();
+  for (const band of bandFills) {
+    if (band.data.length < 2) {
+      continue;
+    }
+    const opacity = band.opacity ?? 0.14;
+    const upColor = withAlpha(band.upperColor ?? defaultColor, opacity);
+    const downColor = withAlpha(band.lowerColor ?? band.upperColor ?? defaultColor, opacity);
+    const pts: Array<{ x: number; yUpper: number; yLower: number; upperGeLower: boolean }> = [];
+    for (let i = 0; i < band.data.length; i += 1) {
+      const pt = band.data[i]!;
+      const x = resolveTimeX(pt.time);
+      if (x === null || !Number.isFinite(x)) {
+        continue;
+      }
+      if (x < -80 || x > paneWidth + 80) {
+        continue;
+      }
+      const yUpper = toCoordinate(priceScale.priceToCoordinate(pt.upper));
+      const yLower = toCoordinate(priceScale.priceToCoordinate(pt.lower));
+      if (!Number.isFinite(yUpper) || !Number.isFinite(yLower)) {
+        continue;
+      }
+      pts.push({ x, yUpper, yLower, upperGeLower: pt.upper >= pt.lower });
+    }
+    if (pts.length < 2) {
+      continue;
+    }
+    // Draw contiguous same-polarity segments so Ichimoku/Supertrend cloud polarity flips stay clean.
+    let segStart = 0;
+    while (segStart < pts.length - 1) {
+      const polarity = pts[segStart]!.upperGeLower;
+      let segEnd = segStart + 1;
+      while (segEnd < pts.length - 1 && pts[segEnd]!.upperGeLower === polarity) {
+        segEnd += 1;
+      }
+      context.fillStyle = polarity ? upColor : downColor;
+      context.beginPath();
+      context.moveTo(pts[segStart]!.x, pts[segStart]!.yUpper);
+      for (let i = segStart + 1; i <= segEnd; i += 1) {
+        context.lineTo(pts[i]!.x, pts[i]!.yUpper);
+      }
+      for (let i = segEnd; i >= segStart; i -= 1) {
+        context.lineTo(pts[i]!.x, pts[i]!.yLower);
+      }
+      context.closePath();
+      context.fill();
+      segStart = segEnd;
+    }
+  }
+  context.restore();
+}
+
+export function drawTradeConnectors(
+  context: CanvasRenderingContext2D,
+  connectors: readonly PhaseOneTradeConnector[],
+  paneWidth: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  resolveTimeX: (time: number) => number | null,
+  deps: {
+    positiveColor: string;
+    negativeColor: string;
+    backgroundColor: string;
+  },
+): void {
+  if (connectors.length === 0) {
+    return;
+  }
+  context.save();
+  context.font = '10px "SF Mono", "Menlo", monospace';
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+
+  for (const conn of connectors) {
+    const x1 = resolveTimeX(conn.entryTime);
+    const x2 = resolveTimeX(conn.exitTime);
+    if (x1 === null || x2 === null || !Number.isFinite(x1) || !Number.isFinite(x2)) {
+      continue;
+    }
+    if (Math.max(x1, x2) < -20 || Math.min(x1, x2) > paneWidth + 20) {
+      continue;
+    }
+    const y1 = toCoordinate(priceScale.priceToCoordinate(conn.entryPrice));
+    const y2 = toCoordinate(priceScale.priceToCoordinate(conn.exitPrice));
+    if (!Number.isFinite(y1) || !Number.isFinite(y2)) {
+      continue;
+    }
+    const isProfit =
+      conn.pnl !== undefined
+        ? conn.pnl >= 0
+        : conn.side === "long"
+          ? conn.exitPrice >= conn.entryPrice
+          : conn.exitPrice <= conn.entryPrice;
+    const stroke = conn.color ?? (isProfit ? deps.positiveColor : deps.negativeColor);
+
+    context.strokeStyle = stroke;
+    context.lineWidth = 1.5;
+    context.setLineDash([5, 3]);
+    context.beginPath();
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+    context.stroke();
+    context.setLineDash([]);
+
+    // Entry & exit rings
+    context.fillStyle = deps.backgroundColor;
+    context.lineWidth = 1.6;
+    context.beginPath();
+    context.arc(x1, y1, 3.2, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.beginPath();
+    context.arc(x2, y2, 3.2, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    const label =
+      conn.label ??
+      (conn.pnl !== undefined
+        ? `${conn.pnl >= 0 ? "+" : ""}${Math.abs(conn.pnl) >= 100 ? Math.round(conn.pnl) : conn.pnl.toFixed(1)}`
+        : "");
+    if (label !== "" && Math.hypot(x2 - x1, y2 - y1) >= 26) {
+      const mx = (x1 + x2) / 2;
+      const my = Math.max(10, Math.min(paneHeight - 10, (y1 + y2) / 2 - 10));
+      const padX = 4;
+      const w = context.measureText(label).width + padX * 2;
+      context.fillStyle = withAlpha(deps.backgroundColor, 0.88);
+      context.fillRect(mx - w / 2, my - 7, w, 14);
+      context.strokeStyle = withAlpha(stroke, 0.7);
+      context.lineWidth = 1;
+      context.strokeRect(mx - w / 2, my - 7, w, 14);
+      context.fillStyle = stroke;
+      context.fillText(label, mx, my);
+    }
+  }
+
+  context.restore();
 }

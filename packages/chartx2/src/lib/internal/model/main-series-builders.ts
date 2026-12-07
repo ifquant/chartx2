@@ -4,6 +4,7 @@ import type {
   KagiStyleOptionsState,
   LineBreakStyleOptionsState,
   PointFigureStyleOptionsState,
+  RangeStyleOptionsState,
   RenkoStyleOptionsState,
 } from "./main-series-style-options";
 
@@ -12,6 +13,7 @@ export type MainSeriesBuilderDataPoint = OhlcDataPoint<number>;
 export type MainSeriesBuilderContext = {
   lineBreakOptions: LineBreakStyleOptionsState;
   renkoOptions: RenkoStyleOptionsState;
+  rangeOptions?: RangeStyleOptionsState;
   pointFigureOptions: PointFigureStyleOptionsState;
   kagiOptions: KagiStyleOptionsState;
 };
@@ -28,7 +30,7 @@ export const MAIN_SERIES_BUILDERS: Record<PhaseOneMainSeriesBuilder, MainSeriesB
   "line-break": (data, context) => buildLineBreakData(data, context.lineBreakOptions.lineCount),
   kagi: (data, context) => buildKagiData(data, context.kagiOptions),
   "point-figure": (data, context) => buildPointFigureData(data, context.pointFigureOptions),
-  range: (data) => data,
+  range: (data, context) => buildRangeBarData(data, context.rangeOptions),
 };
 
 export function applyMainSeriesBuilder(
@@ -720,4 +722,117 @@ function buildKagiSegments(
   }
 
   return segments;
+}
+
+export function inferRangeBarSize(data: readonly MainSeriesBuilderDataPoint[]): number {
+  if (data.length === 0) {
+    return 1;
+  }
+  const sample = data.slice(-Math.min(data.length, 240));
+  let minLow = sample[0]!.low;
+  let maxHigh = sample[0]!.high;
+  let trSum = 0;
+  for (let i = 0; i < sample.length; i += 1) {
+    const bar = sample[i]!;
+    if (bar.low < minLow) minLow = bar.low;
+    if (bar.high > maxHigh) maxHigh = bar.high;
+    const prevClose = i === 0 ? bar.open : sample[i - 1]!.close;
+    trSum += Math.max(
+      bar.high - bar.low,
+      Math.abs(bar.high - prevClose),
+      Math.abs(bar.low - prevClose),
+    );
+  }
+  const avgTr = trSum / Math.max(sample.length, 1);
+  const span = Math.max(maxHigh - minLow, Number.EPSILON);
+  return roundBoxSize(Math.max(avgTr * 1.15, span / 24, Number.EPSILON));
+}
+
+export function buildRangeBarData(
+  data: readonly MainSeriesBuilderDataPoint[],
+  options: RangeStyleOptionsState = { rangeSize: null, rangeSizeMode: "auto" },
+): readonly MainSeriesBuilderDataPoint[] {
+  if (data.length === 0) {
+    return [];
+  }
+
+  const rangeSize =
+    options.rangeSizeMode === "fixed" && options.rangeSize !== null && options.rangeSize > 0
+      ? options.rangeSize
+      : inferRangeBarSize(data);
+
+  if (!Number.isFinite(rangeSize) || rangeSize <= 0) {
+    return data;
+  }
+
+  const result: MainSeriesBuilderDataPoint[] = [];
+  let curOpen = data[0]!.open;
+  let curHigh = data[0]!.open;
+  let curLow = data[0]!.open;
+  let curClose = data[0]!.open;
+  let curVol = 0;
+  let curTime = data[0]!.time;
+
+  for (let index = 0; index < data.length; index += 1) {
+    const bar = data[index]!;
+    const waypoints =
+      bar.close >= bar.open
+        ? [bar.open, bar.low, bar.high, bar.close]
+        : [bar.open, bar.high, bar.low, bar.close];
+    curVol += bar.volume ?? 0;
+    let syntheticSeq = 0;
+
+    for (const target of waypoints) {
+      let guard = 0;
+      while (guard < 64) {
+        guard += 1;
+        const nextHigh = Math.max(curHigh, target);
+        const nextLow = Math.min(curLow, target);
+        if (nextHigh - nextLow < rangeSize) {
+          curHigh = nextHigh;
+          curLow = nextLow;
+          curClose = target;
+          curTime = bar.time;
+          break;
+        }
+        const breakingUp = target >= curClose;
+        const closePrice = breakingUp ? curLow + rangeSize : curHigh - rangeSize;
+        const completedHigh = breakingUp ? closePrice : curHigh;
+        const completedLow = breakingUp ? curLow : closePrice;
+        result.push({
+          time: bar.time + syntheticSeq * 0.001,
+          open: curOpen,
+          high: completedHigh,
+          low: completedLow,
+          close: closePrice,
+          volume: curVol,
+        });
+        syntheticSeq += 1;
+        curOpen = closePrice;
+        curHigh = closePrice;
+        curLow = closePrice;
+        curClose = closePrice;
+        curVol = 0;
+        curTime = bar.time;
+        if (Math.abs(target - closePrice) <= Number.EPSILON) {
+          break;
+        }
+      }
+    }
+  }
+
+  // Include current forming range bar if it has non-zero progression or no completed bars yet.
+  if (result.length === 0 || curHigh > curLow || curClose !== curOpen) {
+    const lastTime = result.at(-1)?.time ?? -Infinity;
+    result.push({
+      time: curTime <= lastTime ? lastTime + 0.001 : curTime,
+      open: curOpen,
+      high: curHigh,
+      low: curLow,
+      close: curClose,
+      volume: curVol,
+    });
+  }
+
+  return result;
 }

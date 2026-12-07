@@ -5,6 +5,11 @@ export type RenkoStyleOptionsState = {
   boxSizeMode: "auto" | "fixed";
 };
 
+export type RangeStyleOptionsState = {
+  rangeSize: number | null;
+  rangeSizeMode: "auto" | "fixed";
+};
+
 export type LineBreakStyleOptionsState = {
   lineCount: number;
 };
@@ -29,6 +34,7 @@ export type KagiStyleOptionsState = {
 export type MainSeriesStyleOptionsTarget = {
   lineBreakOptions: LineBreakStyleOptionsState;
   renkoOptions: RenkoStyleOptionsState;
+  rangeOptions?: RangeStyleOptionsState;
   pointFigureOptions: PointFigureStyleOptionsState;
   kagiOptions: KagiStyleOptionsState;
 };
@@ -37,6 +43,8 @@ export type MainSeriesStyleOptionsPatch = {
   lineBreakCount?: number;
   renkoBoxSize?: number | null;
   renkoBoxSizeMode?: "auto" | "fixed";
+  rangeSize?: number | null;
+  rangeSizeMode?: "auto" | "fixed";
   pointFigureBoxSize?: number | null;
   pointFigureBoxSizeMode?: "auto" | "fixed" | "atr" | "percentage" | "traditional";
   pointFigureBoxSizeScale?: number;
@@ -75,6 +83,22 @@ export const MAIN_SERIES_STYLE_OPTION_APPLIERS: Partial<
     if (patch.renkoBoxSize !== undefined) {
       target.renkoOptions.boxSize =
         patch.renkoBoxSize !== null && patch.renkoBoxSize > 0 ? patch.renkoBoxSize : null;
+      changed = true;
+    }
+    return changed;
+  },
+  rangeStyle: (target, patch) => {
+    let changed = false;
+    if (!target.rangeOptions) {
+      target.rangeOptions = { rangeSize: null, rangeSizeMode: "auto" };
+    }
+    if (patch.rangeSizeMode !== undefined) {
+      target.rangeOptions.rangeSizeMode = patch.rangeSizeMode;
+      changed = true;
+    }
+    if (patch.rangeSize !== undefined) {
+      target.rangeOptions.rangeSize =
+        patch.rangeSize !== null && patch.rangeSize > 0 ? patch.rangeSize : null;
       changed = true;
     }
     return changed;

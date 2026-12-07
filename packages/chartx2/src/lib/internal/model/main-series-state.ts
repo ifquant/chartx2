@@ -14,6 +14,7 @@ import type {
   KagiStyleOptionsState,
   LineBreakStyleOptionsState,
   PointFigureStyleOptionsState,
+  RangeStyleOptionsState,
   RenkoStyleOptionsState,
 } from "./main-series-style-options";
 
@@ -24,6 +25,7 @@ export type MainSeriesStateTarget = {
   options: Record<string, unknown>;
   lineBreakOptions: LineBreakStyleOptionsState;
   renkoOptions: RenkoStyleOptionsState;
+  rangeOptions?: RangeStyleOptionsState;
   pointFigureOptions: PointFigureStyleOptionsState;
   kagiOptions: KagiStyleOptionsState;
 };
@@ -38,6 +40,7 @@ export type MainSeriesStateSnapshot = {
   styleOptions: MainSeriesStyleOptionsSnapshot;
   lineBreakOptions: LineBreakStyleOptionsState;
   renkoOptions: RenkoStyleOptionsState;
+  rangeOptions?: RangeStyleOptionsState;
   pointFigureOptions: PointFigureStyleOptionsState;
   kagiOptions: KagiStyleOptionsState;
 };
@@ -60,6 +63,11 @@ export function createMainSeriesStateSnapshot(
   if (chartTypeSpec.styleSchemaId === "renkoStyle") {
     styleOptions.renkoBoxSize = target.renkoOptions.boxSize;
     styleOptions.renkoBoxSizeMode = target.renkoOptions.boxSizeMode;
+  }
+
+  if (chartTypeSpec.styleSchemaId === "rangeStyle") {
+    styleOptions.rangeSize = target.rangeOptions?.rangeSize ?? null;
+    styleOptions.rangeSizeMode = target.rangeOptions?.rangeSizeMode ?? "auto";
   }
 
   if (chartTypeSpec.styleSchemaId === "pnfStyle") {
@@ -94,6 +102,14 @@ export function createMainSeriesStateSnapshot(
       boxSize: target.renkoOptions.boxSize,
       boxSizeMode: target.renkoOptions.boxSizeMode,
     },
+    ...(target.rangeOptions
+      ? {
+          rangeOptions: {
+            rangeSize: target.rangeOptions.rangeSize,
+            rangeSizeMode: target.rangeOptions.rangeSizeMode,
+          },
+        }
+      : {}),
     pointFigureOptions: {
       boxSize: target.pointFigureOptions.boxSize,
       boxSizeMode: target.pointFigureOptions.boxSizeMode,

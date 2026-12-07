@@ -7,6 +7,7 @@ export type BarItem = {
   lowY: Coordinate;
   closeY: Coordinate;
   isUp: boolean;
+  overrideColor?: string;
 };
 
 export type BarRendererData = {
@@ -37,7 +38,7 @@ export class BarRenderer {
       let drawn = false;
       for (let i = 0; i < count; i += 1) {
         const item = items[i]!;
-        if (item.isUp !== isUpBucket) continue;
+        if (item.isUp !== isUpBucket || item.overrideColor !== undefined) continue;
         drawn = true;
         const x = Math.round(item.x) + 0.5;
         const openX = x - tickWidth;
@@ -58,6 +59,29 @@ export class BarRenderer {
       if (drawn) {
         context.stroke();
       }
+    }
+
+    for (let i = 0; i < count; i += 1) {
+      const item = items[i]!;
+      if (item.overrideColor === undefined) continue;
+      context.strokeStyle = item.overrideColor;
+      context.beginPath();
+      const x = Math.round(item.x) + 0.5;
+      const openX = x - tickWidth;
+      const closeX = x + tickWidth;
+      context.moveTo(x, Math.round(item.highY) + 0.5);
+      context.lineTo(x, Math.round(item.lowY) + 0.5);
+      if (mode === "bars") {
+        const openY = Math.round(item.openY) + 0.5;
+        context.moveTo(openX, openY);
+        context.lineTo(x, openY);
+      }
+      if (mode !== "high-low") {
+        const closeY = Math.round(item.closeY) + 0.5;
+        context.moveTo(x, closeY);
+        context.lineTo(closeX, closeY);
+      }
+      context.stroke();
     }
 
     context.restore();

@@ -30,6 +30,10 @@ type MainSourceLike = {
     boxSize: number | null;
     boxSizeMode: "auto" | "fixed";
   };
+  rangeOptions?: {
+    rangeSize: number | null;
+    rangeSizeMode: "auto" | "fixed";
+  };
   pointFigureOptions: {
     boxSize: number | null;
     boxSizeMode: "auto" | "fixed" | "atr" | "percentage" | "traditional";
@@ -67,6 +71,7 @@ export function createMainBarSequenceFromSource(
   if (
     source.builder === "line-break" ||
     source.builder === "renko" ||
+    source.builder === "range" ||
     source.builder === "kagi"
   ) {
     return createCompressedPriceBasedChartBarSequence(rows);
@@ -150,6 +155,7 @@ export function refreshTradeLocation(
             inputData: source.inputData,
             lineBreakOptions: source.lineBreakOptions,
             renkoOptions: source.renkoOptions,
+            rangeOptions: source.rangeOptions,
             pointFigureOptions: source.pointFigureOptions,
             kagiOptions: source.kagiOptions,
           },

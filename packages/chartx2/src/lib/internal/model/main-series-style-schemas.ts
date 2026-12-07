@@ -99,6 +99,11 @@ export const MAIN_SERIES_STYLE_SCHEMAS: Record<PhaseOneMainStyleSchemaId, MainSe
     optionKeys: ["upColor", "downColor", "wickColor", "renkoBoxSize", "renkoBoxSizeMode"],
     typeSpecificOptionKeys: ["renkoBoxSize", "renkoBoxSizeMode"],
   },
+  rangeStyle: {
+    optionSurface: "candlestick",
+    optionKeys: ["upColor", "downColor", "wickColor", "rangeSize", "rangeSizeMode"],
+    typeSpecificOptionKeys: ["rangeSize", "rangeSizeMode"],
+  },
   barStyle: {
     optionSurface: "bar",
     optionKeys: ["upColor", "downColor"],

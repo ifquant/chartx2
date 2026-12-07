@@ -1,7 +1,10 @@
 import type {
   PhaseOneAreaSeriesOptions,
+  PhaseOneBandFill,
+  PhaseOneBarColor,
   PhaseOneBarSeriesOptions,
   PhaseOneBaselineSeriesOptions,
+  PhaseOneBgBand,
   PhaseOneCandlestickSeriesOptions,
   PhaseOneChartOptions,
   PhaseOneCompareSeriesOptions,
@@ -9,6 +12,7 @@ import type {
   PhaseOneLineSeriesOptions,
   PhaseOneMovingAverageStudyOptions,
   PhaseOnePriceLineOptions,
+  PhaseOneTradeConnector,
   PhaseOneVolumeSeriesOptions,
 } from "./chart-api-types";
 
@@ -94,6 +98,10 @@ export type RequiredDisplayOptions = {
   sessionBreakColor: string;
   countdownText: string | null;
   syncedCrosshairTime: number | null;
+  bandFills: readonly PhaseOneBandFill[];
+  bgBands: readonly PhaseOneBgBand[];
+  barColors: readonly PhaseOneBarColor[];
+  tradeConnectors: readonly PhaseOneTradeConnector[];
 };
 
 export function createDefaultDisplayOptions(): RequiredDisplayOptions {
@@ -105,6 +113,10 @@ export function createDefaultDisplayOptions(): RequiredDisplayOptions {
     sessionBreakColor: "rgba(127, 135, 153, 0.28)",
     countdownText: null,
     syncedCrosshairTime: null,
+    bandFills: [],
+    bgBands: [],
+    barColors: [],
+    tradeConnectors: [],
   };
 }
 
@@ -145,6 +157,8 @@ export function createDefaultCandlestickOptions(): Required<PhaseOneCandlestickS
     lineBreakCount: 3,
     renkoBoxSize: null,
     renkoBoxSizeMode: "auto",
+    rangeSize: null,
+    rangeSizeMode: "auto",
     pointFigureBoxSize: null,
     pointFigureBoxSizeMode: "auto",
     pointFigureBoxSizeScale: 1,
@@ -169,6 +183,8 @@ export function createDefaultLineOptions(): Required<PhaseOneLineSeriesOptions> 
     title: null,
     color: LINE_COLOR,
     lineWidth: 2,
+    plotStyle: "line",
+    lineStyle: "solid",
     kagiYangColor: UP_COLOR,
     kagiYinColor: DOWN_COLOR,
     kagiYangLineWidth: 4,

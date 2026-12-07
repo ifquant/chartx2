@@ -16,6 +16,7 @@ type MainSeriesStateSource<Api> = {
   options: Record<string, unknown>;
   lineBreakOptions: MainSeriesStateSnapshot["lineBreakOptions"];
   renkoOptions: MainSeriesStateSnapshot["renkoOptions"];
+  rangeOptions?: MainSeriesStateSnapshot["rangeOptions"];
   pointFigureOptions: MainSeriesStateSnapshot["pointFigureOptions"];
   kagiOptions: MainSeriesStateSnapshot["kagiOptions"];
 };
@@ -42,6 +43,7 @@ export function createChartMainSeriesStateOwner<Api, Source extends MainSeriesSt
               options: source.options,
               lineBreakOptions: source.lineBreakOptions,
               renkoOptions: source.renkoOptions,
+              rangeOptions: source.rangeOptions,
               pointFigureOptions: source.pointFigureOptions,
               kagiOptions: source.kagiOptions,
             },

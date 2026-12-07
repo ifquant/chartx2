@@ -38,6 +38,7 @@ export type PhaseOneMainChartType =
   | "hollow-candles"
   | "heikin-ashi"
   | "renko"
+  | "range"
   | "bar"
   | "hlc-bars"
   | "high-low"
@@ -59,6 +60,7 @@ export type PhaseOneMainStyleSchemaId =
   | "hollowCandleStyle"
   | "haStyle"
   | "renkoStyle"
+  | "rangeStyle"
   | "barStyle"
   | "hlcBarStyle"
   | "highLowStyle"
@@ -140,6 +142,12 @@ export const MAIN_SERIES_CHART_TYPE_SPECS: Record<PhaseOneMainChartType, MainSer
     renderer: "brick",
     styleSchemaId: "renkoStyle",
   },
+  range: {
+    inputCapability: "ohlcv",
+    builder: "range",
+    renderer: "candles",
+    styleSchemaId: "rangeStyle",
+  },
   bar: {
     inputCapability: "ohlc",
     builder: "time-bars",
@@ -212,6 +220,7 @@ export const MAIN_SERIES_KIND_BY_CHART_TYPE: Record<PhaseOneMainChartType, MainS
   "hollow-candles": "candlestick",
   "heikin-ashi": "candlestick",
   renko: "candlestick",
+  range: "candlestick",
   bar: "bar",
   "hlc-bars": "bar",
   "high-low": "bar",

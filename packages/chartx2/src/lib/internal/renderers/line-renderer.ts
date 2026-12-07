@@ -9,7 +9,8 @@ export type LineRendererData = {
   items: LineItem[];
   lineColor: string;
   lineWidth: number;
-  mode?: "line" | "stepline";
+  mode?: "line" | "stepline" | "dots";
+  lineStyle?: "solid" | "dashed" | "dotted";
   showMarkers?: boolean;
   markerRadius?: number;
 };
@@ -22,11 +23,16 @@ export class LineRenderer {
 
     context.save();
     const mode = data.mode ?? "line";
-    if (data.items.length >= 2) {
+    if (mode !== "dots" && data.items.length >= 2) {
       context.strokeStyle = data.lineColor;
       context.lineWidth = data.lineWidth;
       context.lineJoin = "round";
       context.lineCap = "round";
+      if (data.lineStyle === "dashed") {
+        context.setLineDash([5, 4]);
+      } else if (data.lineStyle === "dotted") {
+        context.setLineDash([2, 3]);
+      }
       context.beginPath();
 
       const [first, ...rest] = data.items;
@@ -46,10 +52,11 @@ export class LineRenderer {
       }
 
       context.stroke();
+      context.setLineDash([]);
     }
 
-    if (data.showMarkers) {
-      const radius = data.markerRadius ?? Math.max(2, data.lineWidth + 1);
+    if (mode === "dots" || data.showMarkers) {
+      const radius = data.markerRadius ?? Math.max(2, data.lineWidth + 0.5);
       context.fillStyle = data.lineColor;
       for (const item of data.items) {
         context.beginPath();

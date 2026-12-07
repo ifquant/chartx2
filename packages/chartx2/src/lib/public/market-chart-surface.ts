@@ -1,4 +1,8 @@
 import type {
+  PhaseOneBandFill,
+  PhaseOneBandFillPoint,
+  PhaseOneBarColor,
+  PhaseOneBgBand,
   PhaseOneCandlestickData,
   PhaseOneChartOptions,
   PhaseOneDrawingLineStyle,
@@ -6,9 +10,11 @@ import type {
   PhaseOneLineData,
   PhaseOneMagnetMode,
   PhaseOneMainChartType,
+  PhaseOneOverlayPlotStyle,
   PhaseOnePriceScaleMode,
   PhaseOnePriceScaleState,
   PhaseOneSeriesMarker,
+  PhaseOneTradeConnector,
   PhaseOneVolumeData,
 } from "./market";
 import type {
@@ -73,7 +79,28 @@ export interface PhaseOneMarketChartOverlayLine {
   label: string;
   color?: string;
   lineWidth?: number;
+  plotStyle?: PhaseOneOverlayPlotStyle;
+  lineStyle?: PhaseOneDrawingLineStyle;
   data: readonly PhaseOneLineData[];
+}
+
+export type PhaseOneMarketChartBandFillPoint = PhaseOneBandFillPoint;
+export type PhaseOneMarketChartBandFill = PhaseOneBandFill;
+export type PhaseOneMarketChartBgBand = PhaseOneBgBand;
+export type PhaseOneMarketChartBarColor = PhaseOneBarColor;
+export type PhaseOneMarketChartTradeConnector = PhaseOneTradeConnector;
+
+export interface PhaseOneMainChartTypeOptions {
+  renkoBoxSizeMode?: "auto" | "fixed";
+  renkoBoxSize?: number | null;
+  rangeSizeMode?: "auto" | "fixed";
+  rangeSize?: number | null;
+  lineBreakCount?: number;
+  kagiReversalMode?: "auto" | "fixed" | "atr" | "percentage";
+  kagiReversalSize?: number | null;
+  pointFigureBoxSizeMode?: "auto" | "fixed" | "atr" | "percentage" | "traditional";
+  pointFigureBoxSize?: number | null;
+  pointFigureReversalBoxes?: number;
 }
 
 export interface PhaseOneMarketChartSurfaceResolvedIndicatorPane
@@ -208,11 +235,16 @@ export interface PhaseOneMarketChartSurfaceModel {
   timeframeLabel: string;
   displayMode?: PhaseOneMarketChartDisplayMode;
   chartType?: PhaseOneMainChartType;
+  chartTypeOptions?: PhaseOneMainChartTypeOptions;
   bars: readonly PhaseOneCandlestickData[];
   intradayTimeshare?: PhaseOneIntradayTimeshareModel;
   volume?: readonly PhaseOneVolumeData[];
   overlayLine?: readonly PhaseOneLineData[];
   overlayLines?: readonly PhaseOneMarketChartOverlayLine[];
+  bandFills?: readonly PhaseOneMarketChartBandFill[];
+  bgBands?: readonly PhaseOneMarketChartBgBand[];
+  barColors?: readonly PhaseOneMarketChartBarColor[];
+  tradeConnectors?: readonly PhaseOneMarketChartTradeConnector[];
   priceLines?: readonly PhaseOneMarketChartPriceLine[];
   drawings?: readonly PhaseOneMarketChartDrawing[];
   markers?: readonly PhaseOneSeriesMarker[];

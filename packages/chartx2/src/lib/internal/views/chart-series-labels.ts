@@ -16,6 +16,8 @@ export function formatSeriesKindLabel(kind: string): string {
       return "Heikin Ashi";
     case "renko":
       return "Renko";
+    case "range":
+      return "Range";
     case "hlc-bars":
       return "HLC Bars";
     case "high-low":

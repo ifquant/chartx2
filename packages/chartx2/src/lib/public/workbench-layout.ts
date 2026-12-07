@@ -674,6 +674,7 @@ const PHASE_ONE_MAIN_CHART_TYPES: readonly PhaseOneMainChartType[] = [
   "hollow-candles",
   "heikin-ashi",
   "renko",
+  "range",
   "bar",
   "hlc-bars",
   "high-low",

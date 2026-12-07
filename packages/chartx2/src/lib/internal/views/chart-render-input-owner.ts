@@ -63,6 +63,7 @@ type ChartDisplayOptionsLike = {
   timeframeSeconds: number | null;
   sessionBreakColor: string;
   countdownText: string | null;
+  syncedCrosshairTime?: number | null;
 };
 
 export function createChartRenderInputOwner<

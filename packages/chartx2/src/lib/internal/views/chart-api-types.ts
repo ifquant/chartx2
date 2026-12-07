@@ -269,6 +269,7 @@ export type PhaseOneChartOptions = {
     timeframeSeconds?: number | null;
     sessionBreakColor?: string;
     countdownText?: string | null;
+    syncedCrosshairTime?: number | null;
   };
 };
 

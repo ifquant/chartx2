@@ -65,6 +65,7 @@ export type ChartxMessages = Readonly<{
   paneMaximize: string;
   paneRestore: string;
   paneRemove: string;
+  paneSettings: string;
 }>;
 
 export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
@@ -112,6 +113,7 @@ export const DEFAULT_CHARTX_MESSAGES: ChartxMessages = Object.freeze({
   paneMaximize: "最大化窗格",
   paneRestore: "还原窗格",
   paneRemove: "移除副图",
+  paneSettings: "指标参数设置",
 });
 
 export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMessages>> = Object.freeze({
@@ -160,6 +162,7 @@ export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMess
     paneMaximize: "最大化窗格",
     paneRestore: "还原窗格",
     paneRemove: "移除副图",
+    paneSettings: "指标参数设置",
   }),
   "en-US": Object.freeze({
     noChartData: "No chart data",
@@ -206,6 +209,7 @@ export const CHARTX_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, ChartxMess
     paneMaximize: "Maximize pane",
     paneRestore: "Restore pane",
     paneRemove: "Remove pane",
+    paneSettings: "Indicator settings",
   }),
 });
 

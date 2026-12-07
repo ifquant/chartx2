@@ -542,6 +542,9 @@ export class PhaseOneChartHarness {
     render: () => {
       this.renderInvalidation.renderIfAttached();
     },
+    renderOverlay: () => {
+      this.renderInvalidation.renderOverlayIfAttached();
+    },
   });
   private readonly primarySeriesOwner = createChartPrimarySeriesOwner<PhaseOneMainSeriesApi, MainSeriesSourceState>({
     getDefaultMarkerColor: () => this.visualTheme.colors.defaultMarker,

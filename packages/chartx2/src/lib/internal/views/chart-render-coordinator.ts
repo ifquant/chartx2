@@ -185,6 +185,7 @@ type ChartDisplayOptionsLike = {
   timeframeSeconds: number | null;
   sessionBreakColor: string;
   countdownText: string | null;
+  syncedCrosshairTime?: number | null;
 };
 
 type RendererRuntime = {
@@ -395,6 +396,19 @@ export function createChartRenderCoordinator(deps: {
     const primaryPriceScale = deps.getPrimaryPriceScale();
     const timeScale = deps.getTimeScale();
     const activePane = paneLayoutOwner.resolveActivePane(crosshair, snapshot.plotHeight, snapshot.paneFrames);
+    const displayOptions = deps.getDisplayOptions?.();
+    const syncedTime =
+      crosshair === null && displayOptions?.syncedCrosshairTime != null && snapshot.timeAxisRows.length > 0
+        ? displayOptions.syncedCrosshairTime
+        : null;
+    const syncedX =
+      syncedTime !== null
+        ? resolveDrawingTimeCoordinate(syncedTime, snapshot.timeAxisRows as never, timeScale)
+        : null;
+    const validSyncedX =
+      syncedX !== null && Number.isFinite(syncedX) && syncedX >= 0 && syncedX <= snapshot.paneWidth
+        ? syncedX
+        : null;
 
     syncVisibleCanvasBacking(canvas, snapshot.layout, dpr);
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -439,11 +453,12 @@ export function createChartRenderCoordinator(deps: {
         deps.drawCrosshair(context, snapshot.paneWidth, pane.height, localCrosshair, deps.getCrosshairOptions());
       } else if (crosshair !== null) {
         drawPaneVerticalCrosshair(context, pane.height, crosshair.x, deps.getCrosshairOptions());
+      } else if (validSyncedX !== null) {
+        drawPaneVerticalCrosshair(context, pane.height, validSyncedX, deps.getCrosshairOptions());
       }
       context.restore();
     }
 
-    const displayOptions = deps.getDisplayOptions?.();
     const showLastPrice = displayOptions?.showLastPriceLine ?? true;
     if (showLastPrice && snapshot.primaryRows.length > 0) {
       const primaryPane = snapshot.paneFrames.find((pane) => pane.kind === "primary");
@@ -518,6 +533,16 @@ export function createChartRenderCoordinator(deps: {
           deps.getTimeAxisFormatter(),
         );
       }
+    } else if (validSyncedX !== null && snapshot.timeAxisRows.length > 0) {
+      drawTimeAxisActiveTag(
+        context,
+        snapshot.layout,
+        snapshot.timeAxisRows as never,
+        timeScale,
+        { x: validSyncedX, y: 0 },
+        axisOptions,
+        deps.getTimeAxisFormatter(),
+      );
     }
 
     const readout = owner.buildReadout(crosshair, snapshot.layout);
@@ -1089,6 +1114,14 @@ export function createChartRenderCoordinator(deps: {
             });
             if (crosshair !== null && activePane?.id !== pane.id) {
               drawPaneVerticalCrosshair(baseContext, pane.height, crosshair.x, deps.getCrosshairOptions());
+            } else if (crosshair === null) {
+              const displayOpts = deps.getDisplayOptions?.();
+              if (displayOpts?.syncedCrosshairTime != null && primaryTimeAxisRows.length > 0) {
+                const syncX = resolveDrawingTimeCoordinate(displayOpts.syncedCrosshairTime, primaryTimeAxisRows as never, timeScale);
+                if (Number.isFinite(syncX) && syncX >= 0 && syncX <= paneWidth) {
+                  drawPaneVerticalCrosshair(baseContext, pane.height, syncX, deps.getCrosshairOptions());
+                }
+              }
             }
           }
           baseContext.restore();

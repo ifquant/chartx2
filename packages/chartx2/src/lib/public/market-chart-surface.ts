@@ -180,6 +180,13 @@ export type PhaseOneMarketChartClickEvent = Readonly<{
   ctrlOrMetaKey?: boolean;
 }>;
 
+export type PhaseOneMarketChartCrosshairEvent = Readonly<{
+  active: boolean;
+  time: number | null;
+  price: number | null;
+  paneIndex: number | null;
+}>;
+
 export type PhaseOneMarketChartPriceActionKind =
   | "add-horizontal-line"
   | "add-alert"
@@ -222,6 +229,7 @@ export interface PhaseOneMarketChartSurfaceModel {
   showCountdown?: boolean;
   timeframeSeconds?: number | null;
   magnetMode?: PhaseOneMagnetMode;
+  syncedCrosshairTime?: number | null;
   visiblePriceRange?: { minValue: number; maxValue: number } | null;
   virtualRange?: PhaseOneMarketChartSurfaceVirtualRangePolicy;
 }

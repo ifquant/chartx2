@@ -93,6 +93,7 @@ export type RequiredDisplayOptions = {
   timeframeSeconds: number | null;
   sessionBreakColor: string;
   countdownText: string | null;
+  syncedCrosshairTime: number | null;
 };
 
 export function createDefaultDisplayOptions(): RequiredDisplayOptions {
@@ -103,6 +104,7 @@ export function createDefaultDisplayOptions(): RequiredDisplayOptions {
     timeframeSeconds: null,
     sessionBreakColor: "rgba(127, 135, 153, 0.28)",
     countdownText: null,
+    syncedCrosshairTime: null,
   };
 }
 

@@ -42,6 +42,7 @@ export function applyChartOptions(
     clearDrawingSnapGuide(): void;
     clearDrawingSnapGuideTimeOnly(): void;
     render(): void;
+    renderOverlay?: () => void;
   },
 ): void {
   if (options.layout?.backgroundColor !== undefined) deps.setLayoutOption("backgroundColor", options.layout.backgroundColor);
@@ -130,9 +131,28 @@ export function applyChartOptions(
     if (options.display.countdownText !== undefined) {
       deps.setDisplayOption("countdownText", options.display.countdownText);
     }
+    if (options.display.syncedCrosshairTime !== undefined) {
+      deps.setDisplayOption("syncedCrosshairTime", options.display.syncedCrosshairTime);
+    }
   }
 
-  deps.render();
+  const onlyOverlayDisplayChange =
+    options.layout === undefined &&
+    options.crosshair === undefined &&
+    options.drawings === undefined &&
+    options.display !== undefined &&
+    options.display.showSessionBreaks === undefined &&
+    options.display.showLastPriceLine === undefined &&
+    options.display.showCountdown === undefined &&
+    options.display.timeframeSeconds === undefined &&
+    options.display.sessionBreakColor === undefined &&
+    (options.display.syncedCrosshairTime !== undefined || options.display.countdownText !== undefined);
+
+  if (onlyOverlayDisplayChange && deps.renderOverlay !== undefined) {
+    deps.renderOverlay();
+  } else {
+    deps.render();
+  }
 }
 
 export function resizeChart(

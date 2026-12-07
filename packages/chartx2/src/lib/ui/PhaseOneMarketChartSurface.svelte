@@ -60,6 +60,7 @@
     resolvePhaseOneMarketChartSurfaceMarkers,
     resolvePhaseOneMarketChartVirtualRange,
     type PhaseOneMarketChartClickEvent,
+    type PhaseOneMarketChartCrosshairEvent,
     type PhaseOneMarketChartDrawing,
     type PhaseOneMarketChartPriceActionEvent,
     type PhaseOneMarketChartPriceActionKind,
@@ -117,6 +118,7 @@
     onTimeFocusCompletion?: (completion: PhaseOneMarketChartTimeFocusCompletionV1) => void;
     onMarkerActivate?: (event: PhaseOneMarketChartMarkerActivationEventV1) => void;
     onChartClick?: (event: PhaseOneMarketChartClickEvent) => void;
+    onCrosshairMove?: (event: PhaseOneMarketChartCrosshairEvent) => void;
     onPriceAction?: (event: PhaseOneMarketChartPriceActionEvent) => void;
     onPriceScaleStateChange?: (state: PhaseOneMarketChartPriceScaleState) => void;
     onDisplayOptionToggle?: (option: "sessionBreaks" | "countdown", value: boolean) => void;
@@ -127,6 +129,7 @@
     onDrawingSelect?: (drawingId: string | null) => void;
     onIndicatorPaneReorder?: (orderedPaneIds: readonly string[]) => void;
     onIndicatorPaneRemove?: (paneId: string) => void;
+    onIndicatorPaneSettings?: (paneId: string) => void;
     showPriceAxisQuickControls?: boolean;
     showPriceAxisPlusButton?: boolean;
     showDrawingToolbar?: boolean;
@@ -156,6 +159,7 @@
     onTimeFocusCompletion,
     onMarkerActivate,
     onChartClick,
+    onCrosshairMove,
     onPriceAction,
     onPriceScaleStateChange,
     onDisplayOptionToggle,
@@ -166,6 +170,7 @@
     onDrawingSelect,
     onIndicatorPaneReorder,
     onIndicatorPaneRemove,
+    onIndicatorPaneSettings,
     showPriceAxisQuickControls = true,
     showPriceAxisPlusButton = true,
     showDrawingToolbar = true,
@@ -211,6 +216,8 @@
   let selectedDrawingExternalId = $state<string | null>(null);
   let lastAppliedSelectedDrawingProp: string | null | undefined = undefined;
   let lastAppliedMagnetMode: PhaseOneMagnetMode | undefined = undefined;
+  let lastAppliedSyncedCrosshairTime: number | null | undefined = undefined;
+  let lastEmittedCrosshairKey = "";
   let lastClickModifiers: { shiftKey: boolean; ctrlOrMetaKey: boolean } = {
     shiftKey: false,
     ctrlOrMetaKey: false,
@@ -859,6 +866,8 @@
     lastAppliedPriceLinesSignature = null;
     lastAppliedDrawingsSignature = null;
     lastAppliedMagnetMode = undefined;
+    lastAppliedSyncedCrosshairTime = undefined;
+    lastEmittedCrosshairKey = "";
     lastAppliedPriceFormatter = undefined;
     lastAppliedVisiblePriceRangeKey = null;
     lastAppliedTimeFormatter = undefined;
@@ -887,6 +896,22 @@
       drawings: {
         magnetMode: model.magnetMode,
         magnetEnabled: model.magnetMode !== "off",
+      },
+    });
+  }
+
+  function applyModelSyncedCrosshair(): void {
+    if (chart === null) {
+      return;
+    }
+    const nextTime = model.syncedCrosshairTime ?? null;
+    if (nextTime === lastAppliedSyncedCrosshairTime) {
+      return;
+    }
+    lastAppliedSyncedCrosshairTime = nextTime;
+    chart.applyOptions({
+      display: {
+        syncedCrosshairTime: nextTime,
       },
     });
   }
@@ -1783,6 +1808,7 @@
     applyModelTimeFormatter();
     applyModelDisplayOptions();
     applyModelMagnetMode();
+    applyModelSyncedCrosshair();
 
     const effectiveVolumeVisible = resolveEffectiveVolumeVisible();
     const volumePaneHeight = maximizedPaneKey === "__volume__"
@@ -1889,6 +1915,20 @@
     }
     const handleCrosshair = (event: PhaseOneCrosshairMoveEvent) => {
       applyReadout(event);
+      if (onCrosshairMove !== undefined) {
+        const key = `${event.active ? "1" : "0"}:${event.time ?? "null"}:${event.paneIndex ?? "null"}`;
+        if (key !== lastEmittedCrosshairKey) {
+          lastEmittedCrosshairKey = key;
+          onCrosshairMove(
+            Object.freeze({
+              active: event.active,
+              time: event.time,
+              price: event.price,
+              paneIndex: event.paneIndex,
+            }),
+          );
+        }
+      }
     };
     const handleClick = (event: PhaseOneClickEvent) => {
       closeFloatingMenus();
@@ -2080,6 +2120,7 @@
     applyModelTimeFormatter();
     applyModelDisplayOptions();
     applyModelMagnetMode();
+    applyModelSyncedCrosshair();
     applyChartData();
     if (dataIdentityChanged) publishReadyMountLifecycleGeneration();
   });
@@ -2411,6 +2452,15 @@
                 title={maximizedPaneKey === frame.key ? visualMessages.paneRestore : visualMessages.paneMaximize}
                 onclick={() => togglePaneMaximize(frame.key)}
               >{maximizedPaneKey === frame.key ? "⤡" : "⤢"}</button>
+              {#if frame.kind === "indicator" && onIndicatorPaneSettings}
+                <button
+                  type="button"
+                  data-pane-action="settings"
+                  data-pane-key={frame.key}
+                  title={visualMessages.paneSettings}
+                  onclick={() => onIndicatorPaneSettings(frame.key)}
+                >⚙</button>
+              {/if}
               {#if frame.kind === "indicator" && onIndicatorPaneRemove}
                 <button
                   type="button"

@@ -23,6 +23,7 @@ export function createChartShellOwner(deps: {
   clearDrawingSnapGuide(): void;
   clearDrawingSnapGuideTimeOnly(): void;
   render(): void;
+  renderOverlay?: () => void;
 }) {
   return {
     applyOptions(options: PhaseOneChartOptions): void {
@@ -47,6 +48,7 @@ export function createChartShellOwner(deps: {
         clearDrawingSnapGuide: deps.clearDrawingSnapGuide,
         clearDrawingSnapGuideTimeOnly: deps.clearDrawingSnapGuideTimeOnly,
         render: deps.render,
+        renderOverlay: deps.renderOverlay,
       });
     },
     resize(width: number, height: number): void {

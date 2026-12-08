@@ -1463,6 +1463,7 @@
       resolvePhaseOneMarketChartDisplayMode(model),
       model.symbol,
       model.timeframeLabel,
+      model.virtualRange?.enabled === true ? "vr:1" : "vr:0",
     ].join("|");
   }
 

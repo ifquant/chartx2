@@ -221,6 +221,8 @@
   $: effectiveTrades = effectiveRunOption?.trades ?? model.trades;
   $: effectiveTradeDetails = effectiveRunOption?.tradeDetails ?? model.tradeDetails ?? [];
   $: effectiveEquityCurve = effectiveRunOption?.equityCurve ?? model.equityCurve;
+  $: effectiveSideBreakdown = effectiveRunOption?.sideBreakdown ?? model.sideBreakdown ?? [];
+  $: effectiveMonthlyReturns = effectiveRunOption?.monthlyReturns ?? model.monthlyReturns ?? [];
   $: if ((effectiveFilterOptions.length ?? 0) > 0 && effectiveFilterOptions.every((option) => option.id !== activeFilterId)) {
     activeFilterId = effectiveRunOption?.activeFilterId ?? model.activeFilterId ?? effectiveFilterOptions[0]?.id ?? "all";
   }
@@ -251,6 +253,19 @@
   $: showSummary = activeTabId === "overview" || activeTabId === "ratios" || activeTabId === "trades";
   $: showEquity = activeTabId === "overview" || activeTabId === "trades";
   $: showTrades = activeTabId === "trades" || activeTabId === "list";
+  $: showAnalytics =
+    (activeTabId === "ratios" || activeTabId === "analytics" || activeTabId === "overview") &&
+    (effectiveSideBreakdown.length > 0 || effectiveMonthlyReturns.length > 0);
+
+  function heatmapCellTone(value: number | null): string {
+    if (value === null || !Number.isFinite(value) || Math.abs(value) < 1e-6) {
+      return "heat-neutral";
+    }
+    if (value >= 3) return "heat-pos-strong";
+    if (value > 0) return "heat-pos";
+    if (value <= -3) return "heat-neg-strong";
+    return "heat-neg";
+  }
 </script>
 
 <section
@@ -642,6 +657,11 @@
                   </div>
                   <div role="cell" class="trade-pnl-cell">
                     <strong>{trade.pnlLabel}</strong>
+                    {#if trade.maeLabel || trade.mfeLabel}
+                      <span class="trade-excursion" data-strategy-tester-trade-excursion={trade.id}>
+                        {trade.maeLabel ? `MAE ${trade.maeLabel}` : ""}{trade.maeLabel && trade.mfeLabel ? " · " : ""}{trade.mfeLabel ? `MFE ${trade.mfeLabel}` : ""}
+                      </span>
+                    {/if}
                     {#if trade.durationLabel || trade.quantityLabel || trade.statusLabel}
                       <span>
                         {trade.durationLabel ?? trade.quantityLabel ?? trade.statusLabel}
@@ -658,6 +678,68 @@
           </p>
         {/if}
       </section>
+      {/if}
+
+      {#if showAnalytics}
+        {#if effectiveSideBreakdown.length > 0}
+          <section class="analytics-card" data-strategy-tester-section="breakdown">
+            <div class="section-header">
+              <h3>{t.sideBreakdownHeading ?? "Long / Short Breakdown"}</h3>
+            </div>
+            <div class="breakdown-table" role="table">
+              <div class="breakdown-row header" role="row">
+                <span role="columnheader">{t.summaryHeading}</span>
+                <span role="columnheader">{t.allColumn ?? "All"}</span>
+                <span role="columnheader">{t.longColumn ?? "Long"}</span>
+                <span role="columnheader">{t.shortColumn ?? "Short"}</span>
+              </div>
+              {#each effectiveSideBreakdown as row}
+                <div class="breakdown-row" role="row" data-strategy-tester-breakdown-row={row.id}>
+                  <span role="cell" class="breakdown-label">{row.label}</span>
+                  <span role="cell" class="num num-strong">{row.allValue}</span>
+                  <span role="cell" class="num">{row.longValue}</span>
+                  <span role="cell" class="num">{row.shortValue}</span>
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        {#if effectiveMonthlyReturns.length > 0}
+          <section class="analytics-card" data-strategy-tester-section="monthly-returns">
+            <div class="section-header">
+              <h3>{t.monthlyReturnsHeading ?? "Monthly Returns (%)"}</h3>
+            </div>
+            <div class="heatmap-scroll">
+              <table class="heatmap-table" data-strategy-tester-monthly-heatmap>
+                <thead>
+                  <tr>
+                    <th>{t.yearColumn ?? "Year"}</th>
+                    {#each [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as m}
+                      <th>{m}M</th>
+                    {/each}
+                    <th>{t.totalColumn ?? "Total"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each effectiveMonthlyReturns as row}
+                    <tr data-strategy-tester-heatmap-year={row.year}>
+                      <td class="heat-year">{row.year}</td>
+                      {#each row.months as cell}
+                        <td class={`heat-cell ${heatmapCellTone(cell.returnPct)}`}>
+                          {cell.label}
+                        </td>
+                      {/each}
+                      <td class={`heat-cell heat-total ${heatmapCellTone(row.yearReturnPct)}`}>
+                        {row.yearLabel}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -1229,6 +1311,122 @@
     align-items: flex-end;
     font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
     font-variant-numeric: tabular-nums;
+  }
+
+  .trade-excursion {
+    font-size: 0.72rem;
+    color: var(--chartx-text-muted, #94a3b8);
+    white-space: nowrap;
+  }
+
+  .analytics-card {
+    padding: 0.75rem;
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.16));
+    border-radius: 0.6rem;
+    background: var(--chartx-surface-elevated, rgba(15, 23, 42, 0.45));
+  }
+
+  .strategy-tester-panel.compact .analytics-card {
+    padding: 6px;
+    border-radius: 4px;
+  }
+
+  .breakdown-table {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 6px;
+  }
+
+  .breakdown-row {
+    display: grid;
+    grid-template-columns: minmax(6rem, 1.3fr) repeat(3, minmax(4.5rem, 1fr));
+    gap: 6px;
+    padding: 3px 4px;
+    font-size: 0.76rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+  }
+
+  .breakdown-row.header {
+    border-top: 0;
+    color: var(--chartx-text-muted, #94a3b8);
+    font-size: 0.72rem;
+  }
+
+  .breakdown-label {
+    color: var(--chartx-text-secondary, #cbd5e1);
+  }
+
+  .breakdown-row .num {
+    text-align: right;
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .breakdown-row .num-strong {
+    font-weight: 600;
+  }
+
+  .heatmap-scroll {
+    overflow-x: auto;
+    margin-top: 6px;
+  }
+
+  .heatmap-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.72rem;
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .heatmap-table th,
+  .heatmap-table td {
+    padding: 3px 4px;
+    text-align: right;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    white-space: nowrap;
+  }
+
+  .heatmap-table th {
+    color: var(--chartx-text-muted, #94a3b8);
+    font-weight: 500;
+  }
+
+  .heat-year {
+    text-align: left;
+    font-weight: 600;
+    color: var(--chartx-text-primary, #e2e8f0);
+  }
+
+  .heat-cell.heat-neutral {
+    color: var(--chartx-text-muted, #94a3b8);
+  }
+
+  .heat-cell.heat-pos {
+    background: color-mix(in srgb, var(--chartx-market-positive, #22c55e) 14%, transparent);
+    color: var(--chartx-market-positive, #22c55e);
+  }
+
+  .heat-cell.heat-pos-strong {
+    background: color-mix(in srgb, var(--chartx-market-positive, #22c55e) 28%, transparent);
+    color: var(--chartx-market-positive, #22c55e);
+    font-weight: 600;
+  }
+
+  .heat-cell.heat-neg {
+    background: color-mix(in srgb, var(--chartx-market-negative, #f87171) 14%, transparent);
+    color: var(--chartx-market-negative, #f87171);
+  }
+
+  .heat-cell.heat-neg-strong {
+    background: color-mix(in srgb, var(--chartx-market-negative, #f87171) 28%, transparent);
+    color: var(--chartx-market-negative, #f87171);
+    font-weight: 600;
+  }
+
+  .heat-cell.heat-total {
+    font-weight: 700;
   }
 
   .section-empty {

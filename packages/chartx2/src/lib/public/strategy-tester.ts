@@ -44,6 +44,14 @@ export interface StrategyTesterMessages {
   sideShort: string;
   noMatchingTradesPrefix: string;
   currentFilterFallback: string;
+  sideBreakdownHeading?: string;
+  allColumn?: string;
+  longColumn?: string;
+  shortColumn?: string;
+  monthlyReturnsHeading?: string;
+  yearColumn?: string;
+  totalColumn?: string;
+  maeMfeLabel?: string;
 }
 
 export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, StrategyTesterMessages>> =
@@ -89,6 +97,14 @@ export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, S
       sideShort: "short",
       noMatchingTradesPrefix: "No trades match ",
       currentFilterFallback: "the current filter",
+      sideBreakdownHeading: "Long / Short Breakdown",
+      allColumn: "All",
+      longColumn: "Long",
+      shortColumn: "Short",
+      monthlyReturnsHeading: "Monthly Returns (%)",
+      yearColumn: "Year",
+      totalColumn: "Total",
+      maeMfeLabel: "MAE / MFE",
     }),
     "zh-CN": Object.freeze({
       eyebrow: "策略回测",
@@ -131,6 +147,14 @@ export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, S
       sideShort: "空",
       noMatchingTradesPrefix: "当前筛选下无成交记录：",
       currentFilterFallback: "当前条件",
+      sideBreakdownHeading: "多空分拆绩效",
+      allColumn: "合计",
+      longColumn: "多头",
+      shortColumn: "空头",
+      monthlyReturnsHeading: "月度收益热力表 (%)",
+      yearColumn: "年份",
+      totalColumn: "年度",
+      maeMfeLabel: "MAE / MFE",
     }),
   });
 
@@ -221,6 +245,30 @@ export interface StrategyTesterRunOption {
   trades: readonly StrategyTesterTradeRow[];
   tradeDetails?: readonly StrategyTesterTradeDetail[];
   equityCurve: readonly StrategyTesterEquityPoint[];
+  sideBreakdown?: readonly StrategyTesterSideBreakdownRow[];
+  monthlyReturns?: readonly StrategyTesterMonthlyReturnRow[];
+}
+
+export interface StrategyTesterSideBreakdownRow {
+  id: string;
+  label: string;
+  allValue: string;
+  longValue: string;
+  shortValue: string;
+  tone?: "positive" | "negative" | "neutral";
+}
+
+export interface StrategyTesterMonthlyReturnCell {
+  month: number;
+  returnPct: number | null;
+  label: string;
+}
+
+export interface StrategyTesterMonthlyReturnRow {
+  year: number;
+  months: readonly StrategyTesterMonthlyReturnCell[];
+  yearReturnPct: number | null;
+  yearLabel: string;
 }
 
 export interface StrategyTesterTradeDetailField {
@@ -250,6 +298,8 @@ export interface StrategyTesterTradeRow {
   quantityLabel?: string;
   durationLabel?: string;
   pnlLabel: string;
+  maeLabel?: string;
+  mfeLabel?: string;
   statusLabel?: string;
 }
 
@@ -369,5 +419,7 @@ export interface StrategyTesterPanelModel {
   trades: readonly StrategyTesterTradeRow[];
   tradeDetails?: readonly StrategyTesterTradeDetail[];
   equityCurve: readonly StrategyTesterEquityPoint[];
+  sideBreakdown?: readonly StrategyTesterSideBreakdownRow[];
+  monthlyReturns?: readonly StrategyTesterMonthlyReturnRow[];
   state: StrategyTesterPanelStateModel;
 }

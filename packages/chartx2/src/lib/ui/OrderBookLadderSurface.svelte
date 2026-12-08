@@ -68,7 +68,8 @@
           data-ladder-side={row.side}
           onclick={() => onSelectPrice?.(row.price, row.side)}
           onkeydown={(event) => {
-            if (onSelectPrice && (event.key === "Enter" || event.key === " ")) {
+            if (!onSelectPrice) return;
+            if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
               onSelectPrice(row.price, row.side);
             }

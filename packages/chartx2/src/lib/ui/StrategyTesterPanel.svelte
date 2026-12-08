@@ -263,10 +263,13 @@
   const showSummary = $derived(activeTabId === "overview" || activeTabId === "ratios" || activeTabId === "trades");
   const showEquity = $derived(activeTabId === "overview" || activeTabId === "trades");
   const showTrades = $derived(activeTabId === "trades" || activeTabId === "list");
-  const showAnalytics = $derived(
-    (activeTabId === "ratios" || activeTabId === "analytics" || activeTabId === "overview") &&
-    (effectiveSideBreakdown.length > 0 || effectiveMonthlyReturns.length > 0),
+  const isAnalyticsTab = $derived(
+    activeTabId === "ratios" || activeTabId === "analytics" || activeTabId === "overview",
   );
+  const hasAnalyticsData = $derived(
+    effectiveSideBreakdown.length > 0 || effectiveMonthlyReturns.length > 0,
+  );
+  const showAnalytics = $derived(isAnalyticsTab && hasAnalyticsData);
 
   $effect(() => {
     const nextModelStateKey = `${model.title}:${model.runLabel ?? ""}:${model.state.activeTabId}:${model.activeRunOptionId ?? ""}:${model.activeFilterId ?? ""}`;

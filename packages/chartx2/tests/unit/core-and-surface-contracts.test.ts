@@ -70,4 +70,15 @@ describe("C1-C2 @chartx2/library/core & surface contracts", () => {
     expect(source).toContain("{#key activeRunOptionId}");
     expect(source).not.toContain("{#key parameterRenderKey}");
   });
+
+  it("avoids mixed && (||) logical expressions inside Svelte UI files (guards against esrap 2.2.10 paren drop)", () => {
+    for (const rel of [
+      "src/lib/ui/MarketChart.svelte",
+      "src/lib/ui/OrderBookLadderSurface.svelte",
+      "src/lib/ui/StrategyTesterPanel.svelte",
+    ]) {
+      const source = readFileSync(path.join(repoRoot, rel), "utf8");
+      expect(source).not.toMatch(/&&\s*\([^)]*\|\|/);
+    }
+  });
 });

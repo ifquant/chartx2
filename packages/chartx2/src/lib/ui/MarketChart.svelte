@@ -283,15 +283,14 @@
     const colorsKey = `${upColor}|${downColor}`;
 
     // Fast path: already normalized Unix-second MarketBar[] with explicit or hidden volume.
-    if (
-      unit === "s" &&
-      !deriveVol &&
-      (next.length === 0 || !("timestamp_ms" in next[0]!))
-    ) {
-      return {
-        candlesticks: next as readonly MarketBar[],
-        volumes: volume ?? [],
-      };
+    if (unit === "s" && !deriveVol) {
+      const firstBar = next[0];
+      if (!firstBar || !("timestamp_ms" in firstBar)) {
+        return {
+          candlesticks: next as readonly MarketBar[],
+          volumes: volume ?? [],
+        };
+      }
     }
 
     if (
@@ -311,13 +310,14 @@
     const nextLen = next.length;
     const isSameLen = nextLen === prevLen;
     const isAppendOne = nextLen === prevLen + 1;
+    const isValidTailLen = isSameLen || isAppendOne;
     const canCacheContext =
       prev !== null &&
       cachedUnit === unit &&
       cachedDeriveVol === deriveVol &&
       cachedColorsKey === colorsKey &&
       prevLen >= 2 &&
-      (isSameLen || isAppendOne);
+      isValidTailLen;
 
     let canTailPatch = false;
     if (canCacheContext) {

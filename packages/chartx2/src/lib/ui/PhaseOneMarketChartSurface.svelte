@@ -1111,16 +1111,18 @@
     }
   }
 
-  function syncOverlaySeries(forceFullPrecomputed: boolean): void {
+  function syncOverlaySeries(forceFullPrecomputed: boolean): boolean {
     if (chart === null || resolvePhaseOneMarketChartDisplayMode(model) !== "candlestick") {
-      return;
+      return false;
     }
+    let mutated = false;
     const overlayLines = resolvePhaseOneMarketChartOverlayLines(model);
     const nextIds = new Set(overlayLines.map((line) => line.id));
     for (const [id, entry] of [...overlaySeriesById.entries()]) {
       if (!nextIds.has(id)) {
         chart.removeSeries(entry.series);
         overlaySeriesById.delete(id);
+        mutated = true;
       }
     }
     for (const line of overlayLines) {
@@ -1136,6 +1138,7 @@
         series.applyOptions({ title, color, lineWidth, plotStyle, lineStyle });
         entry = { series, styleSig, lastData: null };
         overlaySeriesById.set(line.id, entry);
+        mutated = true;
       } else if (entry.styleSig !== styleSig) {
         entry.series.applyOptions({ title, color, lineWidth, plotStyle, lineStyle });
         entry.styleSig = styleSig;
@@ -1145,10 +1148,12 @@
           entry.series.update(line.data[line.data.length - 1]!);
         } else {
           entry.series.setData(line.data);
+          mutated = true;
         }
         entry.lastData = line.data;
       }
     }
+    return mutated;
   }
 
   function currentDataIdentityKey(): string | undefined {
@@ -1954,6 +1959,7 @@
     const forceFullPrecomputed = Boolean(model.precomputedMainSeries);
     const didTailUpdateBars =
       !chartTypeSwitched && !forceFullPrecomputed && canTailUpdateSeries(lastAppliedBars, nextBars);
+    let mainBarsReplaced = false;
     if (didTailUpdateBars) {
       const tail = nextBars[nextBars.length - 1]!;
       if (isLineSeries && !keepFullOhlcForPrecomputed) {
@@ -1962,6 +1968,7 @@
         (candleSeries as PhaseOneCandlestickSeriesApi).update(tail);
       }
     } else if (lastAppliedBars !== nextBars || chartTypeSwitched) {
+      mainBarsReplaced = true;
       if (isLineSeries && !keepFullOhlcForPrecomputed) {
         (candleSeries as PhaseOneLineSeriesApi).setData(
           nextBars.map((bar) => ({ time: bar.time, value: bar.close })),
@@ -1972,6 +1979,7 @@
     }
     lastAppliedBars = nextBars;
 
+    const rangeBeforeSecondary = !mainBarsReplaced ? chart.timeScale().getVisibleLogicalRange() : null;
     const rawMarkers = model.markers ?? null;
     if (rawMarkers === null || rawMarkers !== lastAppliedMarkersRef || lastAppliedMarkersSignature === null) {
       const nextMarkers = resolvePhaseOneMarketChartSurfaceMarkers(model);
@@ -1984,7 +1992,7 @@
     }
     syncPriceLines(candleSeries);
     syncDrawings();
-    syncOverlaySeries(forceFullPrecomputed);
+    let secondaryResetViewport = syncOverlaySeries(forceFullPrecomputed);
 
     const nextVolume = model.volume ?? [];
     if (volumeSeries !== null) {
@@ -1992,6 +2000,7 @@
         volumeSeries.update(nextVolume[nextVolume.length - 1]!);
       } else if (lastAppliedVolume !== nextVolume) {
         volumeSeries.setData(nextVolume);
+        secondaryResetViewport = true;
       }
       lastAppliedVolume = nextVolume;
     }
@@ -2009,6 +2018,7 @@
               targetSeries.update(nextData[nextData.length - 1]! as never);
             } else {
               targetSeries.setData(nextData as never);
+              secondaryResetViewport = true;
             }
             lastAppliedIndicatorData[nextSeriesIndex] = nextData;
           }
@@ -2026,6 +2036,15 @@
           to: lastLogical + 6.5,
         });
       } else {
+        if (
+          secondaryResetViewport &&
+          rangeBeforeSecondary !== null &&
+          Number.isFinite(rangeBeforeSecondary.from) &&
+          Number.isFinite(rangeBeforeSecondary.to) &&
+          rangeBeforeSecondary.to > rangeBeforeSecondary.from
+        ) {
+          chart.timeScale().setVisibleLogicalRange(rangeBeforeSecondary);
+        }
         scheduleVirtualRangeReport();
       }
       untrack(() => {

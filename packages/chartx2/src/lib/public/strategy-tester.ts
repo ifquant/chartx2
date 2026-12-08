@@ -432,3 +432,460 @@ export interface StrategyTesterPanelModel {
   monthlyReturns?: readonly StrategyTesterMonthlyReturnRow[];
   state: StrategyTesterPanelStateModel;
 }
+
+export interface StrategyTesterDataEquityPointInput {
+  id?: string;
+  timestampMs: number;
+  timeLabel?: string;
+  equity: number;
+  drawdown?: number;
+  benchmarkValue?: number;
+  tradeId?: string;
+}
+
+export interface StrategyTesterDataTradeInput {
+  id: string;
+  symbol?: string;
+  side: StrategyTesterTradeSide;
+  /** Semantic execution action (`"open"`, `"close"`, or `"roundtrip"`). */
+  action?: "open" | "close" | "roundtrip";
+  /** Optional localized action label shown in the exit/action column. */
+  actionLabel?: string;
+  /** Optional localized side label used in the detail header (e.g. `"买入"` / `"Buy"`). */
+  sideLabel?: string;
+  /** Optional status pill shown in the detail header (e.g. `"平今"` / `"Close Today"`). */
+  statusLabel?: string;
+  entryTimeMs: number;
+  exitTimeMs?: number;
+  entryTimeLabel?: string;
+  exitTimeLabel?: string;
+  entryPrice: number;
+  exitPrice?: number;
+  quantity: number;
+  commission?: number;
+  /** Realized P&L in currency units; `null`/`undefined` renders `"--"` (e.g. open fills). */
+  realizedPnl?: number | null;
+  maeAmount?: number;
+  mfeAmount?: number;
+  maePct?: number;
+  mfePct?: number;
+  durationLabel?: string;
+  extraFields?: readonly StrategyTesterTradeDetailField[];
+}
+
+export interface StrategyTesterDataSideStatsInput {
+  tradeCount: number;
+  winRate: number;
+  netPnl: number;
+  profitFactor: number;
+  avgMae?: number;
+  avgMfe?: number;
+}
+
+export interface StrategyTesterDataMonthlyReturnInput {
+  year: number;
+  month: number;
+  returnPct: number;
+}
+
+export interface StrategyTesterDataModelInput {
+  title: string;
+  symbol: string;
+  sourceChartId?: string;
+  runLabel?: string;
+  locale?: ChartxLocale;
+  currencySymbol?: string;
+  tablePriceDecimals?: number;
+  detailPriceDecimals?: number;
+  tablePnlDecimals?: number;
+  detailPnlDecimals?: number;
+  equityIdPrefix?: string;
+  activeTabId?: StrategyTesterTabId;
+  status?: StrategyTesterPanelStatus;
+  statusLabel?: string;
+  emptyLabel?: string;
+  errorLabel?: string;
+  summaryShell?: StrategyTesterSummaryShellModel;
+  runMetrics?: readonly StrategyTesterRunMetric[];
+  runOptions?: readonly StrategyTesterRunOption[];
+  activeRunOptionId?: string;
+  filterOptions?: readonly StrategyTesterFilterOption[];
+  activeFilterId?: string;
+  summaryMetrics: readonly StrategyTesterSummaryMetric[];
+  equityPoints: readonly StrategyTesterDataEquityPointInput[];
+  trades: readonly StrategyTesterDataTradeInput[];
+  sideStats?: {
+    all: StrategyTesterDataSideStatsInput;
+    long: StrategyTesterDataSideStatsInput;
+    short: StrategyTesterDataSideStatsInput;
+  } | null;
+  monthlyReturns?: readonly StrategyTesterDataMonthlyReturnInput[];
+  formatTime?: (timestampMs: number) => string;
+  formatQuantity?: (qty: number) => string;
+  formatFee?: (commission: number) => string;
+  locateLabel?: string;
+  tabLabels?: {
+    overview?: string;
+    trades?: string;
+    ratios?: string;
+  };
+  tabs?: readonly StrategyTesterTabModel[];
+}
+
+function defaultFormatTesterTimestamp(timestampMs: number): string {
+  const dt = new Date(timestampMs);
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  const hh = String(dt.getUTCHours()).padStart(2, "0");
+  const mm = String(dt.getUTCMinutes()).padStart(2, "0");
+  return `${m}-${d} ${hh}:${mm}`;
+}
+
+function formatSignedCurrency(value: number, currencySymbol: string, decimals = 0): string {
+  const sign = value >= 0 ? "+" : "-";
+  const abs = Math.abs(value);
+  const body =
+    decimals === 0
+      ? Math.round(abs).toLocaleString()
+      : abs.toFixed(decimals);
+  return `${sign}${currencySymbol}${body}`;
+}
+
+export function buildStrategyTesterSideBreakdown(
+  sideStats: {
+    all: StrategyTesterDataSideStatsInput;
+    long: StrategyTesterDataSideStatsInput;
+    short: StrategyTesterDataSideStatsInput;
+  },
+  options: {
+    locale?: ChartxLocale;
+    currencySymbol?: string;
+  } = {},
+): StrategyTesterSideBreakdownRow[] {
+  const isEn = options.locale === "en-US";
+  const currency = options.currencySymbol ?? (isEn ? "$" : "¥");
+  const rows: StrategyTesterSideBreakdownRow[] = [
+    {
+      id: "net-pnl",
+      label: isEn ? "Net PnL" : "净盈亏",
+      allValue: formatSignedCurrency(sideStats.all.netPnl, currency, 0),
+      longValue: formatSignedCurrency(sideStats.long.netPnl, currency, 0),
+      shortValue: formatSignedCurrency(sideStats.short.netPnl, currency, 0),
+    },
+    {
+      id: "trades",
+      label: isEn ? "Closed Trades" : "平仓笔数",
+      allValue: String(sideStats.all.tradeCount),
+      longValue: String(sideStats.long.tradeCount),
+      shortValue: String(sideStats.short.tradeCount),
+    },
+    {
+      id: "win-rate",
+      label: isEn ? "Win Rate" : "胜率",
+      allValue: `${(sideStats.all.winRate * 100).toFixed(1)}%`,
+      longValue: `${(sideStats.long.winRate * 100).toFixed(1)}%`,
+      shortValue: `${(sideStats.short.winRate * 100).toFixed(1)}%`,
+    },
+    {
+      id: "profit-factor",
+      label: isEn ? "Profit Factor" : "盈亏比 (PF)",
+      allValue: sideStats.all.profitFactor.toFixed(2),
+      longValue: sideStats.long.profitFactor.toFixed(2),
+      shortValue: sideStats.short.profitFactor.toFixed(2),
+    },
+  ];
+  if (
+    sideStats.all.avgMae !== undefined ||
+    sideStats.all.avgMfe !== undefined ||
+    sideStats.long.avgMae !== undefined ||
+    sideStats.short.avgMae !== undefined
+  ) {
+    const fmtEx = (s: StrategyTesterDataSideStatsInput) =>
+      `${Math.round(s.avgMae ?? 0)} / +${Math.round(s.avgMfe ?? 0)}`;
+    rows.push({
+      id: "avg-mae-mfe",
+      label: isEn ? "Avg MAE / MFE" : "均 MAE / MFE",
+      allValue: fmtEx(sideStats.all),
+      longValue: fmtEx(sideStats.long),
+      shortValue: fmtEx(sideStats.short),
+    });
+  }
+  return rows;
+}
+
+export function buildStrategyTesterMonthlyReturnRows(
+  entries: readonly StrategyTesterDataMonthlyReturnInput[],
+): StrategyTesterMonthlyReturnRow[] {
+  if (entries.length === 0) return [];
+  const byYear = new Map<number, Map<number, StrategyTesterDataMonthlyReturnInput>>();
+  for (const item of entries) {
+    let ym = byYear.get(item.year);
+    if (!ym) {
+      ym = new Map();
+      byYear.set(item.year, ym);
+    }
+    ym.set(item.month, item);
+  }
+  const rows: StrategyTesterMonthlyReturnRow[] = [];
+  for (const year of [...byYear.keys()].sort((a, b) => a - b)) {
+    const mMap = byYear.get(year)!;
+    let yearCompounded = 1;
+    let hasAny = false;
+    const months = Array.from({ length: 12 }, (_, idx) => {
+      const m = idx + 1;
+      const entry = mMap.get(m);
+      if (!entry) {
+        return { month: m, returnPct: null, label: "--" };
+      }
+      hasAny = true;
+      yearCompounded *= 1 + entry.returnPct / 100;
+      const pct = Number(entry.returnPct.toFixed(2));
+      return {
+        month: m,
+        returnPct: pct,
+        label: `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`,
+      };
+    });
+    const yearPct = hasAny ? Number(((yearCompounded - 1) * 100).toFixed(2)) : null;
+    rows.push({
+      year,
+      months,
+      yearReturnPct: yearPct,
+      yearLabel: yearPct === null ? "--" : `${yearPct >= 0 ? "+" : ""}${yearPct.toFixed(1)}%`,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Data-driven builder that constructs a full localized `StrategyTesterPanelModel`
+ * (equity curve, trade table rows, trade detail cards with chart locate intents,
+ * Long/Short breakdown, and compounded monthly return heatmap) directly from
+ * numeric backtest arrays.
+ */
+export function buildStrategyTesterPanelModel(
+  input: StrategyTesterDataModelInput,
+): StrategyTesterPanelModel {
+  const locale: ChartxLocale = input.locale ?? "zh-CN";
+  const isEn = locale === "en-US";
+  const currency = input.currencySymbol ?? (isEn ? "$" : "¥");
+  const tablePriceDec = input.tablePriceDecimals ?? 1;
+  const detailPriceDec = input.detailPriceDecimals ?? 2;
+  const tablePnlDec = input.tablePnlDecimals ?? 0;
+  const detailPnlDec = input.detailPnlDecimals ?? 0;
+  const eqPrefix = input.equityIdPrefix ?? "eq";
+  const formatTime = input.formatTime ?? defaultFormatTesterTimestamp;
+  const formatQty =
+    input.formatQuantity ??
+    ((qty: number) => (isEn ? `${qty} lots` : `${qty}手`));
+  const formatFee =
+    input.formatFee ??
+    ((comm: number) => (isEn ? `Fee ${comm.toFixed(1)}` : `费 ${comm.toFixed(1)}`));
+  const locateLabel =
+    input.locateLabel ??
+    (isEn ? "Locate on chart" : "在主图定位 K 线");
+
+  const tradeByTs = new Map<number, string>();
+  for (const tr of input.trades) {
+    tradeByTs.set(tr.entryTimeMs, tr.id);
+    if (tr.exitTimeMs !== undefined) {
+      tradeByTs.set(tr.exitTimeMs, tr.id);
+    }
+  }
+
+  const equityCurve: StrategyTesterEquityPoint[] = input.equityPoints.map((pt, idx) => {
+    const dd = typeof pt.drawdown === "number" && Number.isFinite(pt.drawdown) ? pt.drawdown : 0;
+    return {
+      id: pt.id ?? `${eqPrefix}-${idx}`,
+      timeLabel: pt.timeLabel ?? formatTime(pt.timestampMs),
+      equityLabel: `${currency}${Math.round(pt.equity).toLocaleString()}`,
+      value: pt.equity,
+      benchmarkValue: pt.benchmarkValue,
+      drawdown: dd,
+      drawdownLabel: `-${(Math.abs(dd) * 100).toFixed(2)}%`,
+      tradeId: pt.tradeId ?? tradeByTs.get(pt.timestampMs),
+    };
+  });
+
+  const trades: StrategyTesterTradeRow[] = [];
+  const tradeDetails: StrategyTesterTradeDetail[] = [];
+
+  for (const tr of input.trades) {
+    const symbol = tr.symbol ?? input.symbol;
+    const entrySec = Math.floor(tr.entryTimeMs / 1_000);
+    const exitSec = Math.floor((tr.exitTimeMs ?? tr.entryTimeMs) / 1_000);
+    const entryLabel = tr.entryTimeLabel ?? formatTime(tr.entryTimeMs);
+    const defaultActionLabel =
+      tr.action === "open"
+        ? isEn
+          ? "Open"
+          : "开仓"
+        : tr.action === "close"
+          ? isEn
+            ? "Close"
+            : "平仓"
+          : tr.exitTimeMs !== undefined
+            ? formatTime(tr.exitTimeMs)
+            : "--";
+    const exitLabel = tr.exitTimeLabel ?? tr.actionLabel ?? defaultActionLabel;
+    const hasPnl = tr.realizedPnl !== undefined && tr.realizedPnl !== null;
+    const pnlVal = hasPnl ? tr.realizedPnl! : 0;
+    const tablePnlLabel = hasPnl
+      ? `${pnlVal >= 0 ? "+" : ""}${pnlVal.toFixed(tablePnlDec)}`
+      : "--";
+    const detailPnlLabel = hasPnl
+      ? `${pnlVal >= 0 ? "+" : ""}${currency}${pnlVal.toFixed(detailPnlDec)}`
+      : "--";
+    const qtyLabel = formatQty(tr.quantity);
+
+    trades.push({
+      id: tr.id,
+      side: tr.side,
+      symbolLabel: symbol,
+      entryTimeLabel: entryLabel,
+      exitTimeLabel: exitLabel,
+      entryPriceLabel: tr.entryPrice > 0 ? tr.entryPrice.toFixed(tablePriceDec) : "--",
+      exitPriceLabel:
+        tr.exitPrice !== undefined && tr.exitPrice > 0
+          ? tr.exitPrice.toFixed(tablePriceDec)
+          : undefined,
+      quantityLabel: qtyLabel,
+      durationLabel: tr.durationLabel,
+      pnlLabel: tablePnlLabel,
+      maeLabel: tr.maeAmount !== undefined ? `${Math.round(tr.maeAmount)}` : undefined,
+      mfeLabel: tr.mfeAmount !== undefined ? `+${Math.round(tr.mfeAmount)}` : undefined,
+      statusLabel:
+        tr.commission !== undefined ? formatFee(tr.commission) : tr.statusLabel,
+    });
+
+    const sideText =
+      tr.sideLabel ??
+      (tr.side === "long" ? (isEn ? "Buy" : "买入") : isEn ? "Sell" : "卖出");
+    const fields: StrategyTesterTradeDetailField[] = [
+      {
+        id: "price",
+        label: isEn ? "Price" : "成交价",
+        valueLabel: tr.entryPrice > 0 ? tr.entryPrice.toFixed(detailPriceDec) : "--",
+      },
+      {
+        id: "qty",
+        label: isEn ? "Quantity" : "数量",
+        valueLabel: qtyLabel,
+      },
+    ];
+    if (tr.commission !== undefined) {
+      fields.push({
+        id: "comm",
+        label: isEn ? "Commission" : "手续费",
+        valueLabel: `${currency}${tr.commission.toFixed(2)}`,
+      });
+    }
+    fields.push({
+      id: "pnl",
+      label: isEn ? "Realized P&L" : "平仓盈亏",
+      valueLabel: detailPnlLabel,
+    });
+    if (tr.maeAmount !== undefined) {
+      const pctSuffix = tr.maePct !== undefined ? ` (${tr.maePct.toFixed(2)}%)` : "";
+      fields.push({
+        id: "mae",
+        label: isEn ? "MAE (Max Adverse)" : "MAE (最大浮亏)",
+        valueLabel: `${formatSignedCurrency(tr.maeAmount, currency, 0)}${pctSuffix}`,
+      });
+    }
+    if (tr.mfeAmount !== undefined) {
+      const pctSuffix = tr.mfePct !== undefined ? ` (+${tr.mfePct.toFixed(2)}%)` : "";
+      fields.push({
+        id: "mfe",
+        label: isEn ? "MFE (Max Favorable)" : "MFE (最大浮盈)",
+        valueLabel: `${formatSignedCurrency(tr.mfeAmount, currency, 0)}${pctSuffix}`,
+      });
+    }
+    if (tr.extraFields && tr.extraFields.length > 0) {
+      fields.push(...tr.extraFields);
+    }
+
+    tradeDetails.push({
+      tradeId: tr.id,
+      title: `${symbol} · ${sideText} ${qtyLabel}`,
+      subtitle: entryLabel,
+      statusLabel: tr.statusLabel ?? tr.actionLabel ?? defaultActionLabel,
+      fields,
+      locateIntent: {
+        kind: "locate-trade",
+        tradeId: tr.id,
+        symbol,
+        entryTime: entrySec,
+        exitTime: exitSec,
+        entryPrice: tr.entryPrice,
+        exitPrice: tr.exitPrice ?? tr.entryPrice,
+        side: tr.side,
+        quantity: tr.quantity,
+        realizedPnl: pnlVal,
+        sourceChartId: input.sourceChartId ?? `chart-${symbol}`,
+      },
+      locateLabel,
+    });
+  }
+
+  const sideBreakdown = input.sideStats
+    ? buildStrategyTesterSideBreakdown(input.sideStats, {
+        locale,
+        currencySymbol: currency,
+      })
+    : [];
+  const monthlyReturns = input.monthlyReturns
+    ? buildStrategyTesterMonthlyReturnRows(input.monthlyReturns)
+    : [];
+
+  const tabs: readonly StrategyTesterTabModel[] =
+    input.tabs ??
+    [
+      {
+        id: "overview",
+        label: input.tabLabels?.overview ?? (isEn ? "Overview" : "概览"),
+        badgeLabel: `${equityCurve.length}`,
+      },
+      {
+        id: "trades",
+        label: input.tabLabels?.trades ?? (isEn ? "Trades" : "成交"),
+        badgeLabel: `${trades.length}`,
+      },
+      ...(sideBreakdown.length > 0 || monthlyReturns.length > 0
+        ? [
+            {
+              id: "ratios" as const,
+              label: input.tabLabels?.ratios ?? (isEn ? "Breakdown" : "拆解/热力图"),
+              badgeLabel: `${monthlyReturns.length || 1}Y`,
+            },
+          ]
+        : []),
+    ];
+
+  return {
+    title: input.title,
+    runLabel: input.runLabel,
+    summaryShell: input.summaryShell,
+    runMetrics: input.runMetrics,
+    runOptions: input.runOptions,
+    activeRunOptionId: input.activeRunOptionId,
+    filterOptions: input.filterOptions,
+    activeFilterId: input.activeFilterId,
+    summaryMetrics: input.summaryMetrics,
+    tabs,
+    trades,
+    tradeDetails,
+    equityCurve,
+    sideBreakdown: sideBreakdown.length > 0 ? sideBreakdown : undefined,
+    monthlyReturns: monthlyReturns.length > 0 ? monthlyReturns : undefined,
+    state: {
+      status: input.status ?? "ready",
+      activeTabId: input.activeTabId ?? "overview",
+      statusLabel:
+        input.statusLabel ??
+        (isEn ? `${trades.length} trades` : `${trades.length} 笔成交`),
+      emptyLabel: input.emptyLabel,
+      errorLabel: input.errorLabel,
+    },
+  };
+}

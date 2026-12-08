@@ -1,4 +1,5 @@
 export * from "./chart-frame-surface";
+export * from "./chart-type-catalog";
 export * from "./market";
 export * from "./market-chart-lifecycle";
 export * from "./market-chart-surface";

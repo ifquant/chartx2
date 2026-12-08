@@ -2,6 +2,9 @@ export { default as Alpha2HostIntegrationExample } from "./Alpha2HostIntegration
 export { default as AccountSyncStatusCard } from "../ui/AccountSyncStatusCard.svelte";
 export { default as AccountSyncSummaryCard } from "../ui/AccountSyncSummaryCard.svelte";
 export { default as ChartFrameShell } from "../ui/ChartFrameShell.svelte";
+export { default as ChartObjectTree } from "../ui/ChartObjectTree.svelte";
+export { default as ChartReplayBar } from "../ui/ChartReplayBar.svelte";
+export { default as ChartTypePicker } from "../ui/ChartTypePicker.svelte";
 export { default as HostSurfaceSummaryCard } from "../ui/HostSurfaceSummaryCard.svelte";
 export { default as MarketChart } from "../ui/MarketChart.svelte";
 export { default as MarketPanelShell } from "../ui/MarketPanelShell.svelte";

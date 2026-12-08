@@ -6,6 +6,7 @@
  */
 
 export * from "./public/market";
+export * from "./public/chart-type-catalog";
 export * from "./public/market-chart-surface";
 export * from "./public/market-chart-lifecycle";
 export * from "./public/chart-frame-surface";

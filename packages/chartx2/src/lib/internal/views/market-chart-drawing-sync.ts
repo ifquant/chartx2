@@ -24,8 +24,9 @@ export function computeSurfaceDrawingSignature(drawing: PhaseOneMarketChartDrawi
     drawing.lineWidth ?? "",
     drawing.lineStyle ?? "",
     drawing.fillColor ?? "",
-    drawing.locked ? "1" : "0",
+    drawing.locked || drawing.readOnly ? "1" : "0",
     drawing.visible === false ? "0" : "1",
+    drawing.layer ?? "",
   ].join(":");
 
   switch (drawing.kind) {
@@ -66,7 +67,7 @@ export function buildEngineDrawingSpecFromSurface(
         lineWidth: drawing.lineWidth ?? 1,
         lineStyle: drawing.lineStyle,
         visible: drawing.visible !== false,
-        locked: drawing.locked ?? false,
+        locked: Boolean(drawing.locked || drawing.readOnly),
         externalId: drawing.id,
       },
     };
@@ -86,7 +87,7 @@ export function buildEngineDrawingSpecFromSurface(
         lineWidth: drawing.lineWidth ?? 1,
         lineStyle: drawing.lineStyle ?? "dashed",
         visible: drawing.visible !== false,
-        locked: drawing.locked ?? false,
+        locked: Boolean(drawing.locked || drawing.readOnly),
         externalId: drawing.id,
       },
     };
@@ -107,7 +108,7 @@ export function buildEngineDrawingSpecFromSurface(
         fillColor: drawing.fillColor,
         text: drawing.text,
         visible: drawing.visible !== false,
-        locked: drawing.locked ?? false,
+        locked: Boolean(drawing.locked || drawing.readOnly),
         externalId: drawing.id,
       },
     };

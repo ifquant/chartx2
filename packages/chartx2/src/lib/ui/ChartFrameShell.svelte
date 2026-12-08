@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { ChartFrameChipModel, ChartFrameShellModel, ChartFrameToolModel } from "../public/chart-frame-surface";
 
   const EMPTY_MODEL: ChartFrameShellModel = {
@@ -9,11 +10,23 @@
     chips: [],
   };
 
-  export let model: ChartFrameShellModel = EMPTY_MODEL;
-  export let showHeader = true;
-  export let dense = false;
-  export let onSelectTool: (toolId: string) => void | Promise<void> = () => {};
-  export let onSelectChip: (chipId: string) => void | Promise<void> = () => {};
+  type Props = {
+    model?: ChartFrameShellModel;
+    showHeader?: boolean;
+    dense?: boolean;
+    onSelectTool?: (toolId: string) => void | Promise<void>;
+    onSelectChip?: (chipId: string) => void | Promise<void>;
+    children?: Snippet;
+  };
+
+  let {
+    model = EMPTY_MODEL,
+    showHeader = true,
+    dense = false,
+    onSelectTool = () => {},
+    onSelectChip = () => {},
+    children,
+  }: Props = $props();
 
   function toolPressed(tool: ChartFrameToolModel): "true" | undefined {
     return tool.active ? "true" : undefined;
@@ -73,7 +86,7 @@
     {/if}
 
     <div class="frame-content" class:dense>
-      <slot />
+      {@render children?.()}
     </div>
   </div>
 </section>

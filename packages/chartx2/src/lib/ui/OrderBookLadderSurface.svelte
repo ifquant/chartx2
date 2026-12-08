@@ -116,9 +116,9 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: 1px solid var(--chartx-border, rgba(255, 255, 255, 0.12));
     padding: 0 8px;
-    color: #91a6ad;
+    color: var(--chartx-text-muted, #91a6ad);
     font-size: 10px;
     font-weight: 800;
     text-transform: uppercase;
@@ -126,7 +126,7 @@
 
   header strong {
     min-width: 0;
-    color: #f2f7f7;
+    color: var(--chartx-text-primary, #f2f7f7);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -135,7 +135,7 @@
   .empty {
     display: grid;
     place-items: center;
-    color: #91a6ad;
+    color: var(--chartx-text-muted, #91a6ad);
     font-size: 11px;
     font-weight: 800;
   }
@@ -185,17 +185,17 @@
 
   .ask-cell {
     justify-content: flex-start;
-    color: #ee8f87;
+    color: var(--chartx-market-ask, #089981);
   }
 
   .bid-cell {
     justify-content: flex-end;
-    color: #75d6a5;
+    color: var(--chartx-market-bid, #f23645);
   }
 
   .price-cell {
     justify-content: center;
-    color: #f2f7f7;
+    color: var(--chartx-text-primary, #f2f7f7);
     background: rgba(255, 255, 255, 0.04);
     font-weight: 900;
   }
@@ -204,18 +204,18 @@
     position: absolute;
     top: 3px;
     bottom: 3px;
-    opacity: 0.38;
+    opacity: 0.28;
     pointer-events: none;
   }
 
   .ask-cell i {
     left: 0;
-    background: #b8564f;
+    background: var(--chartx-market-ask, #089981);
   }
 
   .bid-cell i {
     right: 0;
-    background: #2f9b67;
+    background: var(--chartx-market-bid, #f23645);
   }
 
   .cell b {
@@ -229,13 +229,13 @@
   }
 
   .best-ask .price-cell {
-    color: #ffaaa1;
-    box-shadow: inset 0 0 0 1px rgba(255, 155, 145, 0.45);
+    color: var(--chartx-market-ask, #089981);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chartx-market-ask, #089981) 50%, transparent);
   }
 
   .best-bid .price-cell {
-    color: #83e3b2;
-    box-shadow: inset 0 0 0 1px rgba(126, 224, 173, 0.45);
+    color: var(--chartx-market-bid, #f23645);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chartx-market-bid, #f23645) 50%, transparent);
   }
 
   .last-price .price-cell::after {

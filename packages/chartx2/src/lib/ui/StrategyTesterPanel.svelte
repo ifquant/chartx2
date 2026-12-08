@@ -35,22 +35,34 @@
     },
   };
 
-  export let model: StrategyTesterPanelModel = EMPTY_PANEL;
-  export let density: "default" | "compact" = "default";
-  export let locale: ChartxLocale = "en-US";
-  export let messages: Partial<StrategyTesterMessages> | undefined = undefined;
-  export let locateOnRowClick = false;
-  export let onLocateTrade: (intent: TradeLocationIntent) => void | Promise<void> = () => {};
-  export let onRunAction: (
-    action: StrategyTesterAction,
-    context: {
-      activeRunOptionId: string;
-      activeFilterId: string;
-      selectedTradeId: string | null;
-      parameterDraft: Record<string, string>;
-      parameterDraftDirty: boolean;
-    },
-  ) => void | Promise<void> = () => {};
+  type Props = {
+    model?: StrategyTesterPanelModel;
+    density?: "default" | "compact";
+    locale?: ChartxLocale;
+    messages?: Partial<StrategyTesterMessages>;
+    locateOnRowClick?: boolean;
+    onLocateTrade?: (intent: TradeLocationIntent) => void | Promise<void>;
+    onRunAction?: (
+      action: StrategyTesterAction,
+      context: {
+        activeRunOptionId: string;
+        activeFilterId: string;
+        selectedTradeId: string | null;
+        parameterDraft: Record<string, string>;
+        parameterDraftDirty: boolean;
+      },
+    ) => void | Promise<void>;
+  };
+
+  let {
+    model = EMPTY_PANEL,
+    density = "default",
+    locale = "en-US",
+    messages = undefined,
+    locateOnRowClick = false,
+    onLocateTrade = () => {},
+    onRunAction = () => {},
+  }: Props = $props();
 
   function metricToneClass(metric: StrategyTesterSummaryMetric): string {
     if (metric.tone === "positive") {
@@ -73,26 +85,26 @@
   function pointStyle(
     point: StrategyTesterEquityPoint,
     index: number,
-    points: readonly StrategyTesterEquityPoint[],
+    count: number,
+    minValue: number,
+    maxValue: number,
   ): string {
-    if (points.length <= 1) {
+    if (count <= 1) {
       return "left: 50%; top: 34%;";
     }
-    const maxValue = Math.max(...points.map((entry) => entry.value));
-    const minValue = Math.min(...points.map((entry) => entry.value));
-    const horizontal = (index / (points.length - 1)) * 100;
+    const horizontal = (index / (count - 1)) * 100;
     const span = maxValue - minValue;
     const norm = span === 0 ? 0.5 : (point.value - minValue) / span;
     const topPct = 62 - norm * 57.5;
     return `left: ${horizontal.toFixed(2)}%; top: ${topPct.toFixed(2)}%;`;
   }
 
-  let activeTabId = model.state.activeTabId;
-  let activeRunOptionId = model.activeRunOptionId ?? model.runOptions?.[0]?.id ?? "default";
-  let activeFilterId = model.activeFilterId ?? model.filterOptions?.[0]?.id ?? "all";
-  let selectedTradeId: string | null = null;
-  let parameterDraft: Record<string, string> = {};
-  let actionBanner = "";
+  let activeTabId = $state("overview");
+  let activeRunOptionId = $state("default");
+  let activeFilterId = $state("all");
+  let selectedTradeId = $state<string | null>(null);
+  let parameterDraft = $state<Record<string, string>>({});
+  let actionBanner = $state("");
   let lastModelStateKey = "";
   let lastParameterDraftKey = "";
 
@@ -192,9 +204,71 @@
     return false;
   }
 
-  $: t = resolveStrategyTesterMessages(locale, messages);
-  $: state = model.state;
-  $: {
+  const t = $derived(resolveStrategyTesterMessages(locale, messages));
+  const panelState = $derived(model.state);
+  const effectiveRunOption = $derived(
+    model.runOptions?.find((option) => option.id === activeRunOptionId) ?? model.runOptions?.[0] ?? null,
+  );
+  const effectiveRunLabel = $derived(effectiveRunOption?.runLabel ?? model.runLabel);
+  const effectiveRunMetrics = $derived(effectiveRunOption?.runMetrics ?? model.runMetrics ?? []);
+  const effectiveParameterFields = $derived(effectiveRunOption?.parameterFields ?? []);
+  const effectiveActions = $derived(effectiveRunOption?.actions ?? []);
+  const effectiveSummaryMetrics = $derived(effectiveRunOption?.summaryMetrics ?? model.summaryMetrics);
+  const effectiveFilterOptions = $derived(effectiveRunOption?.filterOptions ?? model.filterOptions ?? []);
+  const effectiveTrades = $derived(effectiveRunOption?.trades ?? model.trades);
+  const effectiveTradeDetails = $derived(effectiveRunOption?.tradeDetails ?? model.tradeDetails ?? []);
+  const effectiveEquityCurve = $derived(effectiveRunOption?.equityCurve ?? model.equityCurve);
+  const effectiveSideBreakdown = $derived(effectiveRunOption?.sideBreakdown ?? model.sideBreakdown ?? []);
+  const effectiveMonthlyReturns = $derived(effectiveRunOption?.monthlyReturns ?? model.monthlyReturns ?? []);
+  const activeTab = $derived(model.tabs.find((tab) => tab.id === activeTabId) ?? model.tabs[0] ?? null);
+  const activeFilter = $derived(
+    effectiveFilterOptions.find((option) => option.id === activeFilterId) ?? effectiveFilterOptions[0] ?? null,
+  );
+  const visibleTradeIds = $derived(resolveVisibleTradeIds(activeFilter));
+  const visibleTrades = $derived(
+    visibleTradeIds ? effectiveTrades.filter((trade) => visibleTradeIds.has(trade.id)) : effectiveTrades,
+  );
+  const visibleEquityCurve = $derived(
+    visibleTradeIds
+      ? effectiveEquityCurve.filter((point) => point.tradeId === undefined || visibleTradeIds.has(point.tradeId))
+      : effectiveEquityCurve,
+  );
+  const equityBounds = $derived.by(() => {
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (let i = 0; i < visibleEquityCurve.length; i += 1) {
+      const v = visibleEquityCurve[i]!.value;
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+    }
+    return {
+      min: Number.isFinite(minVal) ? minVal : 0,
+      max: Number.isFinite(maxVal) ? maxVal : 0,
+    };
+  });
+  const parameterDraftDirty = $derived(
+    effectiveParameterFields.some((field) => (parameterDraft[field.id] ?? field.value) !== field.value),
+  );
+  const fallbackSelectedTradeId = $derived(
+    visibleEquityCurve.find((point) => point.active && point.tradeId)?.tradeId ?? null,
+  );
+  const resolvedSelectedTradeId = $derived(selectedTradeId ?? fallbackSelectedTradeId);
+  const selectedTradeDetail = $derived(
+    effectiveTradeDetails.find((detail) => detail.tradeId === resolvedSelectedTradeId) ?? null,
+  );
+  const hasSummary = $derived(effectiveSummaryMetrics.length > 0);
+  const hasTrades = $derived(visibleTrades.length > 0);
+  const hasEquity = $derived(visibleEquityCurve.length > 0);
+  const curveGeometry = $derived(buildStrategyTesterCurveGeometry(visibleEquityCurve));
+  const showSummary = $derived(activeTabId === "overview" || activeTabId === "ratios" || activeTabId === "trades");
+  const showEquity = $derived(activeTabId === "overview" || activeTabId === "trades");
+  const showTrades = $derived(activeTabId === "trades" || activeTabId === "list");
+  const showAnalytics = $derived(
+    (activeTabId === "ratios" || activeTabId === "analytics" || activeTabId === "overview") &&
+    (effectiveSideBreakdown.length > 0 || effectiveMonthlyReturns.length > 0),
+  );
+
+  $effect(() => {
     const nextModelStateKey = `${model.title}:${model.runLabel ?? ""}:${model.state.activeTabId}:${model.activeRunOptionId ?? ""}:${model.activeFilterId ?? ""}`;
     if (nextModelStateKey !== lastModelStateKey) {
       lastModelStateKey = nextModelStateKey;
@@ -203,59 +277,34 @@
       activeRunOptionId = model.activeRunOptionId ?? model.runOptions?.[0]?.id ?? "default";
       activeFilterId = model.activeFilterId ?? model.filterOptions?.[0]?.id ?? "all";
     }
-  }
-  $: if (model.tabs.every((tab) => tab.id !== activeTabId)) {
-    activeTabId = model.state.activeTabId;
-  }
-  $: if ((model.runOptions?.length ?? 0) > 0 && model.runOptions?.every((option) => option.id !== activeRunOptionId)) {
-    activeRunOptionId = model.activeRunOptionId ?? model.runOptions?.[0]?.id ?? "default";
-  }
-  $: effectiveRunOption =
-    model.runOptions?.find((option) => option.id === activeRunOptionId) ?? model.runOptions?.[0] ?? null;
-  $: effectiveRunLabel = effectiveRunOption?.runLabel ?? model.runLabel;
-  $: effectiveRunMetrics = effectiveRunOption?.runMetrics ?? model.runMetrics ?? [];
-  $: effectiveParameterFields = effectiveRunOption?.parameterFields ?? [];
-  $: effectiveActions = effectiveRunOption?.actions ?? [];
-  $: effectiveSummaryMetrics = effectiveRunOption?.summaryMetrics ?? model.summaryMetrics;
-  $: effectiveFilterOptions = effectiveRunOption?.filterOptions ?? model.filterOptions ?? [];
-  $: effectiveTrades = effectiveRunOption?.trades ?? model.trades;
-  $: effectiveTradeDetails = effectiveRunOption?.tradeDetails ?? model.tradeDetails ?? [];
-  $: effectiveEquityCurve = effectiveRunOption?.equityCurve ?? model.equityCurve;
-  $: effectiveSideBreakdown = effectiveRunOption?.sideBreakdown ?? model.sideBreakdown ?? [];
-  $: effectiveMonthlyReturns = effectiveRunOption?.monthlyReturns ?? model.monthlyReturns ?? [];
-  $: if ((effectiveFilterOptions.length ?? 0) > 0 && effectiveFilterOptions.every((option) => option.id !== activeFilterId)) {
-    activeFilterId = effectiveRunOption?.activeFilterId ?? model.activeFilterId ?? effectiveFilterOptions[0]?.id ?? "all";
-  }
-  $: activeTab = model.tabs.find((tab) => tab.id === activeTabId) ?? model.tabs[0] ?? null;
-  $: activeFilter =
-    effectiveFilterOptions.find((option) => option.id === activeFilterId) ?? effectiveFilterOptions[0] ?? null;
-  $: visibleTradeIds = resolveVisibleTradeIds(activeFilter);
-  $: visibleTrades = visibleTradeIds ? effectiveTrades.filter((trade) => visibleTradeIds.has(trade.id)) : effectiveTrades;
-  $: visibleEquityCurve = visibleTradeIds
-    ? effectiveEquityCurve.filter((point) => point.tradeId === undefined || visibleTradeIds.has(point.tradeId))
-    : effectiveEquityCurve;
-  $: nextParameterDraftKey = `${activeRunOptionId}:${effectiveParameterFields.map((field) => `${field.id}=${field.value}`).join("|")}`;
-  $: if (lastParameterDraftKey !== nextParameterDraftKey) {
-    lastParameterDraftKey = nextParameterDraftKey;
-    parameterDraft = parameterDraftFromFields(effectiveParameterFields);
-    actionBanner = "";
-  }
-  $: parameterDraftDirty = effectiveParameterFields.some((field) => parameterDraft[field.id] !== field.value);
-  $: parameterRenderKey = `${activeRunOptionId}:${JSON.stringify(parameterDraft)}`;
-  $: fallbackSelectedTradeId = visibleEquityCurve.find((point) => point.active && point.tradeId)?.tradeId ?? null;
-  $: resolvedSelectedTradeId = selectedTradeId ?? fallbackSelectedTradeId;
-  $: selectedTradeDetail =
-    effectiveTradeDetails.find((detail) => detail.tradeId === resolvedSelectedTradeId) ?? null;
-  $: hasSummary = effectiveSummaryMetrics.length > 0;
-  $: hasTrades = visibleTrades.length > 0;
-  $: hasEquity = visibleEquityCurve.length > 0;
-  $: curveGeometry = buildStrategyTesterCurveGeometry(visibleEquityCurve);
-  $: showSummary = activeTabId === "overview" || activeTabId === "ratios" || activeTabId === "trades";
-  $: showEquity = activeTabId === "overview" || activeTabId === "trades";
-  $: showTrades = activeTabId === "trades" || activeTabId === "list";
-  $: showAnalytics =
-    (activeTabId === "ratios" || activeTabId === "analytics" || activeTabId === "overview") &&
-    (effectiveSideBreakdown.length > 0 || effectiveMonthlyReturns.length > 0);
+  });
+
+  $effect(() => {
+    if (model.tabs.length > 0 && model.tabs.every((tab) => tab.id !== activeTabId)) {
+      activeTabId = model.state.activeTabId;
+    }
+  });
+
+  $effect(() => {
+    if ((model.runOptions?.length ?? 0) > 0 && model.runOptions?.every((option) => option.id !== activeRunOptionId)) {
+      activeRunOptionId = model.activeRunOptionId ?? model.runOptions?.[0]?.id ?? "default";
+    }
+  });
+
+  $effect(() => {
+    if (effectiveFilterOptions.length > 0 && effectiveFilterOptions.every((option) => option.id !== activeFilterId)) {
+      activeFilterId = effectiveRunOption?.activeFilterId ?? model.activeFilterId ?? effectiveFilterOptions[0]?.id ?? "all";
+    }
+  });
+
+  $effect(() => {
+    const nextParameterDraftKey = `${activeRunOptionId}:${effectiveParameterFields.map((field) => `${field.id}=${field.value}`).join("|")}`;
+    if (lastParameterDraftKey !== nextParameterDraftKey) {
+      lastParameterDraftKey = nextParameterDraftKey;
+      parameterDraft = parameterDraftFromFields(effectiveParameterFields);
+      actionBanner = "";
+    }
+  });
 
   function heatmapCellTone(value: number | null): string {
     if (value === null || !Number.isFinite(value) || Math.abs(value) < 1e-6) {
@@ -274,7 +323,7 @@
   data-strategy-tester-panel
   data-strategy-tester-density={density}
   data-strategy-tester-locale={locale}
-  data-strategy-tester-state={state.status}
+  data-strategy-tester-state={panelState.status}
   data-strategy-tester-active-tab={activeTabId}
 >
   <header class="panel-header">
@@ -296,7 +345,7 @@
           class="run-option-chip"
           data-strategy-tester-run-option={option.id}
           data-strategy-tester-run-option-active={option.id === activeRunOptionId ? "true" : "false"}
-          on:click={() => selectRunOption(option.id)}
+          onclick={() => selectRunOption(option.id)}
         >
           <span>{option.label}</span>
           {#if option.badgeLabel}
@@ -320,7 +369,7 @@
           data-strategy-tester-tab-disabled={tab.disabled ? "true" : "false"}
           disabled={tab.disabled}
           aria-pressed={tab.id === activeTabId ? "true" : "false"}
-          on:click={() => {
+          onclick={() => {
             if (tab.disabled) {
               return;
             }
@@ -348,7 +397,7 @@
           data-strategy-tester-filter-active={filter.id === activeFilterId ? "true" : "false"}
           data-strategy-tester-filter-disabled={filter.disabled ? "true" : "false"}
           disabled={filter.disabled}
-          on:click={() => {
+          onclick={() => {
             if (filter.disabled) {
               return;
             }
@@ -393,23 +442,23 @@
           class="parameter-reset-button"
           data-strategy-tester-parameter-reset
           disabled={!parameterDraftDirty}
-          on:click={resetParameterDraft}
+          onclick={resetParameterDraft}
         >
           {t.resetDraft}
         </button>
       </div>
       <div class="parameter-grid">
-        {#key parameterRenderKey}
-          {#each effectiveParameterFields as field}
+        {#key activeRunOptionId}
+          {#each effectiveParameterFields as field (field.id)}
             <label class="parameter-field" data-strategy-tester-parameter-field={field.id}>
               <span>{field.label}</span>
               {#if field.kind === "select"}
                 <select
                   data-strategy-tester-parameter-input={field.id}
                   value={parameterDraftValue(field)}
-                  on:change={(event) => updateParameterDraft(field.id, (event.currentTarget as HTMLSelectElement).value)}
+                  onchange={(event) => updateParameterDraft(field.id, (event.currentTarget as HTMLSelectElement).value)}
                 >
-                  {#each field.options ?? [] as option}
+                  {#each field.options ?? [] as option (option.value)}
                     <option value={option.value}>{option.label}</option>
                   {/each}
                 </select>
@@ -420,7 +469,7 @@
                     step={field.step ?? 1}
                     data-strategy-tester-parameter-input={field.id}
                     value={parameterDraftValue(field)}
-                    on:input={(event) => updateParameterDraft(field.id, (event.currentTarget as HTMLInputElement).value)}
+                    oninput={(event) => updateParameterDraft(field.id, (event.currentTarget as HTMLInputElement).value)}
                   />
                   {#if field.suffixLabel}
                     <span class="parameter-suffix">{field.suffixLabel}</span>
@@ -450,7 +499,7 @@
             class="tester-action-button"
             data-strategy-tester-action={action.id}
             disabled={action.disabled ?? false}
-            on:click={() => runActionShell(action)}
+            onclick={() => runActionShell(action)}
           >
             {action.label}
           </button>
@@ -488,7 +537,7 @@
           type="button"
           class="locate-trade-button"
           data-strategy-tester-locate-trade={selectedTradeDetail.tradeId}
-          on:click={() => {
+          onclick={() => {
             void onLocateTrade(selectedTradeDetail.locateIntent!);
           }}
         >
@@ -498,21 +547,21 @@
     </section>
   {/if}
 
-  {#if state.status === "error"}
+  {#if panelState.status === "error"}
     <div class="state-banner error" data-strategy-tester-error>
       <strong>{t.errorHeading}</strong>
-      <span>{state.errorLabel ?? t.errorFallback}</span>
+      <span>{panelState.errorLabel ?? t.errorFallback}</span>
     </div>
-  {:else if state.status === "empty"}
+  {:else if panelState.status === "empty"}
     <div class="state-banner empty" data-strategy-tester-empty>
       <strong>{t.emptyHeading}</strong>
-      <span>{state.emptyLabel ?? t.emptyFallback}</span>
+      <span>{panelState.emptyLabel ?? t.emptyFallback}</span>
     </div>
   {:else}
-    {#if state.status === "loading"}
+    {#if panelState.status === "loading"}
       <div class="state-banner loading" data-strategy-tester-loading>
         <strong>{t.loadingHeading}</strong>
-        <span>{state.statusLabel ?? t.loadingFallback}</span>
+        <span>{panelState.statusLabel ?? t.loadingFallback}</span>
       </div>
     {/if}
 
@@ -580,11 +629,11 @@
                 type="button"
                 class:active={pointIsActive(point)}
                 class="equity-point"
-                style={pointStyle(point, index, visibleEquityCurve)}
+                style={pointStyle(point, index, visibleEquityCurve.length, equityBounds.min, equityBounds.max)}
                 data-strategy-tester-equity-point={point.id}
                 data-strategy-tester-equity-active={pointIsActive(point) ? "true" : "false"}
                 aria-label={`${point.timeLabel} ${point.equityLabel}`}
-                on:click={() => selectTrade(point.tradeId ?? null)}
+                onclick={() => selectTrade(point.tradeId ?? null)}
               ></button>
             {/each}
           </div>
@@ -633,7 +682,7 @@
                   role="row"
                   data-strategy-tester-trade-row={trade.id}
                   data-strategy-tester-trade-active={tradeIsActive(trade) ? "true" : "false"}
-                  on:click={() => selectTrade(trade.id)}
+                  onclick={() => selectTrade(trade.id)}
                 >
                   <div class="trade-main" role="cell">
                     <span class={tradeSideClass(trade)}>

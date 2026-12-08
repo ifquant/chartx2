@@ -168,7 +168,8 @@ export function resolveStrategyTesterMessages(
   const base = STRATEGY_TESTER_MESSAGES_BY_LOCALE[locale] ?? DEFAULT_STRATEGY_TESTER_MESSAGES;
   return overrides ? Object.freeze({ ...base, ...overrides }) : base;
 }
-export type StrategyTesterTabId = string;
+export type StrategyTesterBuiltInTabId = "overview" | "ratios" | "trades" | "list" | "analytics";
+export type StrategyTesterTabId = StrategyTesterBuiltInTabId | (string & {});
 export type StrategyTesterTradeSide = "long" | "short";
 
 export interface StrategyTesterSummaryMetric {
@@ -349,22 +350,30 @@ export function buildStrategyTesterCurveGeometry(
   const ddBottom = 174;
   const ddHeight = ddBottom - ddTop;
 
-  const values = points.map((p) => p.value);
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values);
-  const span = maxVal - minVal;
+  let minVal = Infinity;
+  let maxVal = -Infinity;
+  let runningPeak = points[0]!.value;
+  let rawMaxDd = 0;
+  const drawdowns = new Array<number>(points.length);
 
-  let runningPeak = points[0].value;
-  const drawdowns = points.map((p) => {
+  for (let i = 0; i < points.length; i += 1) {
+    const p = points[i]!;
+    if (p.value < minVal) minVal = p.value;
+    if (p.value > maxVal) maxVal = p.value;
     if (p.value > runningPeak) {
       runningPeak = p.value;
     }
-    if (typeof p.drawdown === "number" && Number.isFinite(p.drawdown)) {
-      return Math.max(0, Math.abs(p.drawdown));
-    }
-    return runningPeak > 0 ? Math.max(0, (runningPeak - p.value) / runningPeak) : 0;
-  });
-  const maxDd = Math.max(0.0001, ...drawdowns);
+    const dd =
+      typeof p.drawdown === "number" && Number.isFinite(p.drawdown)
+        ? Math.max(0, Math.abs(p.drawdown))
+        : runningPeak > 0
+          ? Math.max(0, (runningPeak - p.value) / runningPeak)
+          : 0;
+    drawdowns[i] = dd;
+    if (dd > rawMaxDd) rawMaxDd = dd;
+  }
+  const span = maxVal - minVal;
+  const maxDd = Math.max(0.0001, rawMaxDd);
 
   const eqCoords: string[] = [];
   const ddCoords: string[] = [];
@@ -372,11 +381,11 @@ export function buildStrategyTesterCurveGeometry(
 
   for (let i = 0; i < count; i++) {
     const x = count === 1 ? width / 2 : (i / (count - 1)) * width;
-    const normEq = span === 0 ? 0.5 : (points[i].value - minVal) / span;
+    const normEq = span === 0 ? 0.5 : (points[i]!.value - minVal) / span;
     const eqY = eqBottom - normEq * eqHeight;
     eqCoords.push(`${x.toFixed(1)},${eqY.toFixed(1)}`);
 
-    const normDd = Math.min(1, drawdowns[i] / maxDd);
+    const normDd = Math.min(1, drawdowns[i]! / maxDd);
     const ddY = ddTop + normDd * ddHeight;
     ddCoords.push(`${x.toFixed(1)},${ddY.toFixed(1)}`);
   }
@@ -393,7 +402,7 @@ export function buildStrategyTesterCurveGeometry(
     equityAreaPath,
     drawdownAreaPath,
     drawdownLinePath,
-    maxDrawdownRatio: Math.max(...drawdowns),
+    maxDrawdownRatio: rawMaxDd,
   };
 }
 

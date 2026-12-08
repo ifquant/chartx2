@@ -3,6 +3,7 @@ export { default as AccountSyncStatusCard } from "../ui/AccountSyncStatusCard.sv
 export { default as AccountSyncSummaryCard } from "../ui/AccountSyncSummaryCard.svelte";
 export { default as ChartFrameShell } from "../ui/ChartFrameShell.svelte";
 export { default as HostSurfaceSummaryCard } from "../ui/HostSurfaceSummaryCard.svelte";
+export { default as MarketChart } from "../ui/MarketChart.svelte";
 export { default as MarketPanelShell } from "../ui/MarketPanelShell.svelte";
 export { default as OrderBookLadderSurface } from "../ui/OrderBookLadderSurface.svelte";
 export { default as PhaseOneMarketChartSurface } from "../ui/PhaseOneMarketChartSurface.svelte";

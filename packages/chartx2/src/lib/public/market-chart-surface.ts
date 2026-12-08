@@ -69,6 +69,12 @@ export interface PhaseOneMarketChartSurfaceIndicatorPane {
   title: string;
   subtitle?: string;
   height?: number;
+  /** Whether the pane header shows the remove (`×`) button when `onIndicatorPaneRemove` is provided (default `true`). */
+  removable?: boolean;
+  /** Whether the pane header shows the settings (`⚙`) button when `onIndicatorPaneSettings` is provided (default `true`). */
+  configurable?: boolean;
+  /** Whether the pane header shows move up/down reorder buttons (default `true`). */
+  reorderable?: boolean;
   series: readonly PhaseOneMarketChartSurfaceIndicatorSeries[];
 }
 
@@ -144,6 +150,7 @@ export interface PhaseOneMarketChartPriceLine {
   title?: string;
   color?: string;
   lineWidth?: number;
+  lineStyle?: PhaseOneDrawingLineStyle;
   kind?: PhaseOneMarketChartPriceLineKind;
 }
 
@@ -156,6 +163,10 @@ export type PhaseOneMarketChartDrawingBase = {
   fillColor?: string;
   visible?: boolean;
   locked?: boolean;
+  /** Semantic ownership layer (e.g. `"user"`, `"strategy"`, `"alert"`). */
+  layer?: "user" | "strategy" | "alert" | (string & {});
+  /** Non-interactive reference drawing rendered on canvas without drag/delete mutation. */
+  readOnly?: boolean;
 };
 
 export type PhaseOneMarketChartDrawing =
@@ -555,3 +566,58 @@ export function evaluateMarketChartDrawingPriceAtTime(
   const price = drawing.startPrice + slopePerBar * (targetIdx - idxA);
   return Number.isFinite(price) ? price : null;
 }
+
+// ---------------------------------------------------------------------------
+// Clean non-PhaseOne public aliases (preferred for new host integrations)
+// ---------------------------------------------------------------------------
+export type MarketChartTimeUnit = "s" | "ms";
+
+export interface MarketChartFocusOptions {
+  /** Maximum distance (in seconds) to snap to the nearest bar (default 30 days). */
+  maxDistance?: number;
+  /** Bars shown to the left of the focused bar (overrides `visibleBars`/`anchorRatio`). */
+  paddingBeforeBars?: number;
+  /** Bars shown to the right of the focused bar (overrides `visibleBars`/`anchorRatio`). */
+  paddingAfterBars?: number;
+  /** Fraction from left edge where the focused timestamp should land (0..1, default 0.5). */
+  anchorRatio?: number;
+  /** Optional number of visible bars to display around the focused timestamp (default 40). */
+  visibleBars?: number;
+}
+
+/** Imperative handle exposed via `bind:this` on `MarketChart` and `PhaseOneMarketChartSurface`. */
+export interface MarketChartHandle {
+  focusTime(time: number, options?: MarketChartFocusOptions): boolean;
+  resetViewport(): void;
+  getVisibleLogicalRange(): PhaseOneMarketChartSurfaceLogicalRange | null;
+  setVisibleLogicalRange(range: PhaseOneMarketChartSurfaceLogicalRange): void;
+}
+
+export type MarketBar = PhaseOneCandlestickData;
+export type MarketLinePoint = PhaseOneLineData;
+export type MarketHistogramPoint = PhaseOneHistogramData;
+export type MarketVolumePoint = PhaseOneVolumeData;
+export type MarketChartType = PhaseOneMainChartType;
+export type MarketChartTypeOptions = PhaseOneMainChartTypeOptions;
+export type MarketDisplayMode = PhaseOneMarketChartDisplayMode;
+export type MarketIntradayTimeshareModel = PhaseOneIntradayTimeshareModel;
+export type MarketChartOverlayLine = PhaseOneMarketChartOverlayLine;
+export type MarketChartIndicatorSeries = PhaseOneMarketChartSurfaceIndicatorSeries;
+export type MarketChartIndicatorPane = PhaseOneMarketChartSurfaceIndicatorPane;
+export type MarketChartPriceLine = PhaseOneMarketChartPriceLine;
+export type MarketChartDrawing = PhaseOneMarketChartDrawing;
+export type MarketChartBandFill = PhaseOneMarketChartBandFill;
+export type MarketChartBgBand = PhaseOneMarketChartBgBand;
+export type MarketChartBarColor = PhaseOneMarketChartBarColor;
+export type MarketChartTradeConnector = PhaseOneMarketChartTradeConnector;
+export type MarketChartVolumeProfile = PhaseOneMarketChartVolumeProfile;
+export type MarketChartFootprintBar = PhaseOneMarketChartFootprintBar;
+export type MarketChartMarker = PhaseOneSeriesMarker;
+export type MarketChartClickEvent = PhaseOneMarketChartClickEvent;
+export type MarketChartCrosshairEvent = PhaseOneMarketChartCrosshairEvent;
+export type MarketChartPriceActionEvent = PhaseOneMarketChartPriceActionEvent;
+export type MarketChartPriceScaleMode = PhaseOnePriceScaleMode;
+export type MarketChartPriceScaleState = PhaseOneMarketChartPriceScaleState;
+export type MarketChartMagnetMode = PhaseOneMagnetMode;
+export type MarketChartVirtualRange = PhaseOneMarketChartSurfaceVirtualRange;
+export type MarketChartVirtualRangePolicy = PhaseOneMarketChartSurfaceVirtualRangePolicy;

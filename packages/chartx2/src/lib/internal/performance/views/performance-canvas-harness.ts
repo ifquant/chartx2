@@ -1,4 +1,8 @@
 import type { PerformanceReportView } from "../model/types";
+import {
+  DEFAULT_CHARTX_VISUAL_THEME,
+  type ChartxVisualTheme,
+} from "../../../visual-theme";
 
 type HitTarget =
   | { kind: "equity-point"; tradeId: string }
@@ -6,18 +10,35 @@ type HitTarget =
 
 type Rect = { x: number; y: number; width: number; height: number };
 
-const THEME = {
-  background: "#fffdf7",
-  panel: "#fffaf0",
-  grid: "rgba(16, 16, 16, 0.08)",
-  frame: "rgba(16, 16, 16, 0.18)",
-  text: "#18181b",
-  muted: "rgba(24, 24, 27, 0.54)",
-  green: "#16845f",
-  red: "#c54d3f",
-  blue: "#365cb7",
-  amber: "#c47b23",
-} as const;
+type ResolvedPerfPalette = {
+  background: string;
+  panel: string;
+  grid: string;
+  frame: string;
+  text: string;
+  muted: string;
+  green: string;
+  red: string;
+  blue: string;
+  amber: string;
+  selection: string;
+};
+
+function resolvePalette(theme: ChartxVisualTheme): ResolvedPerfPalette {
+  return {
+    background: theme.colors.surface,
+    panel: theme.colors.paneSurface,
+    grid: theme.colors.grid,
+    frame: theme.colors.border,
+    text: theme.colors.text,
+    muted: theme.colors.mutedText,
+    green: theme.colors.positive,
+    red: theme.colors.negative,
+    blue: theme.colors.primarySeries,
+    amber: theme.colors.secondarySeries,
+    selection: theme.colors.selection,
+  };
+}
 
 function formatCurrency(value: number | string): string {
   if (typeof value === "string") {
@@ -68,12 +89,14 @@ export class PerformanceCanvasHarness {
   private readonly handlePointerDown = (event: PointerEvent) => this.onPointerDown(event);
   private readonly handlePointerMove = (event: PointerEvent) => this.onPointerMove(event);
   private view: PerformanceReportView;
+  private palette: ResolvedPerfPalette;
   private destroyed = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     initialView: PerformanceReportView,
     private readonly selectTrade: (tradeId: string) => void,
+    initialTheme: ChartxVisualTheme = DEFAULT_CHARTX_VISUAL_THEME,
   ) {
     const context = canvas.getContext("2d");
     if (context === null) {
@@ -81,10 +104,16 @@ export class PerformanceCanvasHarness {
     }
     this.context = context;
     this.view = initialView;
+    this.palette = resolvePalette(initialTheme);
     this.resizeObserver = new ResizeObserver(() => this.render());
     this.resizeObserver.observe(canvas);
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
+    this.render();
+  }
+
+  setTheme(theme: ChartxVisualTheme): void {
+    this.palette = resolvePalette(theme);
     this.render();
   }
 
@@ -124,7 +153,7 @@ export class PerformanceCanvasHarness {
     this.hitTargets.length = 0;
 
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = THEME.background;
+    ctx.fillStyle = this.palette.background;
     ctx.fillRect(0, 0, width, height);
 
     const margin = 18;
@@ -196,12 +225,12 @@ export class PerformanceCanvasHarness {
 
   private drawPanel(rect: Rect, title: string): void {
     const ctx = this.context;
-    ctx.fillStyle = THEME.panel;
-    ctx.strokeStyle = THEME.frame;
+    ctx.fillStyle = this.palette.panel;
+    ctx.strokeStyle = this.palette.frame;
     ctx.lineWidth = 1;
     ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
     ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
-    ctx.fillStyle = THEME.text;
+    ctx.fillStyle = this.palette.text;
     ctx.font = "700 13px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(title, rect.x + 12, rect.y + 22);
   }
@@ -213,14 +242,14 @@ export class PerformanceCanvasHarness {
     const cardWidth = (rect.width - gap * Math.max(metrics.length - 1, 0)) / Math.max(metrics.length, 1);
     metrics.forEach((metric, index) => {
       const x = rect.x + index * (cardWidth + gap);
-      ctx.fillStyle = THEME.panel;
-      ctx.strokeStyle = THEME.frame;
+      ctx.fillStyle = this.palette.panel;
+      ctx.strokeStyle = this.palette.frame;
       ctx.fillRect(x, rect.y, cardWidth, rect.height);
       ctx.strokeRect(x, rect.y, cardWidth, rect.height);
-      ctx.fillStyle = THEME.muted;
+      ctx.fillStyle = this.palette.muted;
       ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(metric.label, x + 10, rect.y + 22);
-      ctx.fillStyle = metric.metricKey === "maxDrawdown" ? THEME.red : THEME.text;
+      ctx.fillStyle = metric.metricKey === "maxDrawdown" ? this.palette.red : this.palette.text;
       ctx.font = "800 18px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(formatMetricValue(metric.label, metric.value), x + 10, rect.y + 50);
     });
@@ -264,7 +293,7 @@ export class PerformanceCanvasHarness {
       ctx.setLineDash([]);
     }
 
-    ctx.strokeStyle = THEME.blue;
+    ctx.strokeStyle = this.palette.blue;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     points.forEach((point, index) => {
@@ -300,7 +329,7 @@ export class PerformanceCanvasHarness {
         }
       }
 
-      ctx.fillStyle = selected ? THEME.amber : point.netPnl >= 0 ? THEME.green : THEME.red;
+      ctx.fillStyle = selected ? this.palette.amber : point.netPnl >= 0 ? this.palette.green : this.palette.red;
       ctx.beginPath();
       ctx.arc(x, y, selected ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
@@ -310,15 +339,15 @@ export class PerformanceCanvasHarness {
       });
     });
 
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(formatCurrency(max), plot.x, plot.y - 10);
     ctx.fillText(formatCurrency(min), plot.x, plot.y + plot.height + 18);
     if (benchmark.length > 0) {
-      ctx.fillStyle = THEME.amber;
+      ctx.fillStyle = this.palette.amber;
       ctx.fillText("Buy & hold", plot.x + 110, plot.y - 10);
     }
-    ctx.fillStyle = THEME.blue;
+    ctx.fillStyle = this.palette.blue;
     ctx.fillText("Strategy", plot.x + 42, plot.y - 10);
   }
 
@@ -355,7 +384,7 @@ export class PerformanceCanvasHarness {
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = THEME.red;
+    ctx.strokeStyle = this.palette.red;
     ctx.lineWidth = 2;
     ctx.beginPath();
     points.forEach((point, index) => {
@@ -377,7 +406,7 @@ export class PerformanceCanvasHarness {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(formatCurrency(0), plot.x, plot.y - 10);
     ctx.fillText(formatCurrency(min), plot.x, plot.y + plot.height + 18);
@@ -409,10 +438,10 @@ export class PerformanceCanvasHarness {
       const y = startY + index * 16;
       ctx.fillStyle = slice.color;
       ctx.fillRect(plot.x, y - 8, 10, 10);
-      ctx.fillStyle = THEME.muted;
+      ctx.fillStyle = this.palette.muted;
       ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(slice.label, plot.x + 16, y);
-      ctx.fillStyle = THEME.text;
+      ctx.fillStyle = this.palette.text;
       ctx.textAlign = "right";
       ctx.fillText(formatCurrency(slice.value), plot.x + plot.width, y);
       ctx.textAlign = "left";
@@ -448,11 +477,11 @@ export class PerformanceCanvasHarness {
       ctx.globalAlpha = 0.88;
       ctx.fillRect(x, top, barWidth, height);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = THEME.muted;
+      ctx.fillStyle = this.palette.muted;
       ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.fillText(point.label, x + barWidth / 2, plot.y + plot.height + 14);
-      ctx.fillStyle = THEME.text;
+      ctx.fillStyle = this.palette.text;
       ctx.fillText(formatCurrency(point.value), x + barWidth / 2, top - 6);
       ctx.textAlign = "left";
     });
@@ -474,7 +503,7 @@ export class PerformanceCanvasHarness {
       const height = (bin.count / maxCount) * plot.height;
       const x = plot.x + index * (barWidth + gap);
       const y = plot.y + plot.height - height;
-      ctx.fillStyle = bin.to <= 0 ? THEME.red : bin.from >= 0 ? THEME.green : THEME.amber;
+      ctx.fillStyle = bin.to <= 0 ? this.palette.red : bin.from >= 0 ? this.palette.green : this.palette.amber;
       ctx.fillRect(x, y, barWidth, height);
     });
   }
@@ -498,11 +527,11 @@ export class PerformanceCanvasHarness {
       ctx.fill();
       start += angle;
     }
-    ctx.fillStyle = THEME.panel;
+    ctx.fillStyle = this.palette.panel;
     ctx.beginPath();
     ctx.arc(cx, cy, radius * 0.58, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = THEME.text;
+    ctx.fillStyle = this.palette.text;
     ctx.font = "800 17px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
     ctx.fillText(String(total), cx, cy + 5);
@@ -511,7 +540,7 @@ export class PerformanceCanvasHarness {
       const y = rect.y + 52 + index * 22;
       ctx.fillStyle = slice.color;
       ctx.fillRect(rect.x + rect.width * 0.62, y - 9, 9, 9);
-      ctx.fillStyle = THEME.text;
+      ctx.fillStyle = this.palette.text;
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(`${slice.label} ${slice.count}`, rect.x + rect.width * 0.62 + 16, y);
     });
@@ -524,7 +553,7 @@ export class PerformanceCanvasHarness {
     const rows = this.view.tradeRows;
     const rowHeight = 28;
     const headerY = rect.y + 44;
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText("#", rect.x + 12, headerY);
     ctx.fillText("SIDE", rect.x + 48, headerY);
@@ -541,13 +570,13 @@ export class PerformanceCanvasHarness {
         ctx.fillStyle = "rgba(196, 123, 35, 0.16)";
         ctx.fillRect(rect.x + 6, y - 16, rect.width - 12, rowHeight);
       }
-      ctx.fillStyle = selected ? THEME.text : "rgba(24, 24, 27, 0.78)";
+      ctx.fillStyle = selected ? this.palette.text : "rgba(24, 24, 27, 0.78)";
       ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(String(row.tradeIndex), rect.x + 12, y);
       ctx.fillText(row.side.toUpperCase(), rect.x + 48, y);
-      ctx.fillStyle = row.netPnl >= 0 ? THEME.green : THEME.red;
+      ctx.fillStyle = row.netPnl >= 0 ? this.palette.green : this.palette.red;
       ctx.fillText(formatCurrency(row.netPnl), rect.x + 108, y);
-      ctx.fillStyle = THEME.muted;
+      ctx.fillStyle = this.palette.muted;
       ctx.fillText(formatTime(row.exitTime), rect.x + 178, y);
       this.hitTargets.push({
         rect: { x: rect.x + 6, y: y - 18, width: rect.width - 12, height: rowHeight },
@@ -558,7 +587,7 @@ export class PerformanceCanvasHarness {
 
   private drawGrid(rect: Rect): void {
     const ctx = this.context;
-    ctx.strokeStyle = THEME.grid;
+    ctx.strokeStyle = this.palette.grid;
     ctx.lineWidth = 1;
     for (let index = 0; index <= 4; index += 1) {
       const y = rect.y + (rect.height / 4) * index;

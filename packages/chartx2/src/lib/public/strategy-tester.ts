@@ -52,6 +52,22 @@ export interface StrategyTesterMessages {
   yearColumn?: string;
   totalColumn?: string;
   maeMfeLabel?: string;
+  overlaysButtonLabel?: string;
+  overlayGrossLabel?: string;
+  overlayBenchmarkLabel?: string;
+  overlayMarkersLabel?: string;
+  overlayCompareLabel?: string;
+  excursionsHeading?: string;
+  maeScatterLabel?: string;
+  mfeScatterLabel?: string;
+  pnlHistogramLabel?: string;
+  splitExcursionLabel?: string;
+  noExcursionsLabel?: string;
+  topDrawdownsHeading?: string;
+  drawdownRankColumn?: string;
+  drawdownDepthColumn?: string;
+  drawdownWindowColumn?: string;
+  drawdownDurationColumn?: string;
 }
 
 export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, StrategyTesterMessages>> =
@@ -105,6 +121,22 @@ export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, S
       yearColumn: "Year",
       totalColumn: "Total",
       maeMfeLabel: "MAE / MFE",
+      overlaysButtonLabel: "Overlays",
+      overlayGrossLabel: "Gross (Zero Cost)",
+      overlayBenchmarkLabel: "Benchmark (Buy & Hold)",
+      overlayMarkersLabel: "Regimes & Drawdown Bands",
+      overlayCompareLabel: "Comparison Runs",
+      excursionsHeading: "Excursion & Distribution",
+      maeScatterLabel: "MAE vs P&L",
+      mfeScatterLabel: "MFE vs P&L",
+      pnlHistogramLabel: "P&L Distribution",
+      splitExcursionLabel: "All Views",
+      noExcursionsLabel: "No closed-trade excursions available.",
+      topDrawdownsHeading: "Top Drawdown Episodes",
+      drawdownRankColumn: "#",
+      drawdownDepthColumn: "Depth",
+      drawdownWindowColumn: "Peak → Trough",
+      drawdownDurationColumn: "Bars / Recovery",
     }),
     "zh-CN": Object.freeze({
       eyebrow: "策略回测",
@@ -155,6 +187,22 @@ export const STRATEGY_TESTER_MESSAGES_BY_LOCALE: Readonly<Record<ChartxLocale, S
       yearColumn: "年份",
       totalColumn: "年度",
       maeMfeLabel: "MAE / MFE",
+      overlaysButtonLabel: "叠加层",
+      overlayGrossLabel: "毛收益 (零摩擦)",
+      overlayBenchmarkLabel: "基准 (Buy & Hold)",
+      overlayMarkersLabel: "回撤带与换月标记",
+      overlayCompareLabel: "多组对比曲线",
+      excursionsHeading: "极值偏移与盈亏分布",
+      maeScatterLabel: "MAE vs 盈亏",
+      mfeScatterLabel: "MFE vs 盈亏",
+      pnlHistogramLabel: "盈亏分布直方图",
+      splitExcursionLabel: "三图同屏",
+      noExcursionsLabel: "暂无已平仓交易的 MAE/MFE 极值数据。",
+      topDrawdownsHeading: "最大水下回撤区间 (点击定位主图)",
+      drawdownRankColumn: "#",
+      drawdownDepthColumn: "最大深度",
+      drawdownWindowColumn: "峰值 → 谷底",
+      drawdownDurationColumn: "历时 / 修复",
     }),
   });
 
@@ -168,7 +216,13 @@ export function resolveStrategyTesterMessages(
   const base = STRATEGY_TESTER_MESSAGES_BY_LOCALE[locale] ?? DEFAULT_STRATEGY_TESTER_MESSAGES;
   return overrides ? Object.freeze({ ...base, ...overrides }) : base;
 }
-export type StrategyTesterBuiltInTabId = "overview" | "ratios" | "trades" | "list" | "analytics";
+export type StrategyTesterBuiltInTabId =
+  | "overview"
+  | "ratios"
+  | "trades"
+  | "list"
+  | "analytics"
+  | "excursions";
 export type StrategyTesterTabId = StrategyTesterBuiltInTabId | (string & {});
 export type StrategyTesterTradeSide = "long" | "short";
 
@@ -248,6 +302,49 @@ export interface StrategyTesterRunOption {
   equityCurve: readonly StrategyTesterEquityPoint[];
   sideBreakdown?: readonly StrategyTesterSideBreakdownRow[];
   monthlyReturns?: readonly StrategyTesterMonthlyReturnRow[];
+  excursionPoints?: readonly StrategyTesterExcursionPoint[];
+  topDrawdowns?: readonly StrategyTesterDrawdownRow[];
+  comparisonCurves?: readonly StrategyTesterComparisonCurve[];
+}
+
+export interface StrategyTesterExcursionPoint {
+  tradeId: string;
+  side: StrategyTesterTradeSide;
+  pnl: number;
+  maeAmount: number;
+  mfeAmount: number;
+  maePct?: number;
+  mfePct?: number;
+  label?: string;
+  locateIntent?: TradeLocationIntent;
+}
+
+export interface StrategyTesterDrawdownRow {
+  id: string;
+  rank: number;
+  depthPct: number;
+  depthLabel: string;
+  peakToTroughBars: number;
+  recoveryBars?: number | null;
+  windowLabel: string;
+  durationLabel: string;
+  peakTimeSec?: number;
+  troughTimeSec?: number;
+  recoveryTimeSec?: number | null;
+  locateIntent?: TradeLocationIntent;
+}
+
+export interface StrategyTesterComparisonCurvePoint {
+  timeSec: number;
+  value: number;
+}
+
+export interface StrategyTesterComparisonCurve {
+  id: string;
+  label: string;
+  color?: string;
+  lineStyle?: "solid" | "dashed" | "dotted";
+  points: readonly StrategyTesterComparisonCurvePoint[];
 }
 
 export interface StrategyTesterSideBreakdownRow {
@@ -306,10 +403,16 @@ export interface StrategyTesterTradeRow {
 
 export interface StrategyTesterEquityPoint {
   id: string;
+  /** Numeric bar timestamp in integer Unix seconds for MarketChart time-axis & crosshair sync. */
+  timeSec?: number;
   timeLabel: string;
   equityLabel: string;
   value: number;
+  /** Optional zero-cost / gross equity value at this bar. */
+  grossValue?: number;
   benchmarkValue?: number;
+  /** Optional regime or contract-switch annotation marker at this timestamp. */
+  rollLabel?: string;
   /** Non-negative drawdown ratio (0..1) or percentage for underwater curve rendering. */
   drawdown?: number;
   drawdownLabel?: string;
@@ -430,6 +533,9 @@ export interface StrategyTesterPanelModel {
   equityCurve: readonly StrategyTesterEquityPoint[];
   sideBreakdown?: readonly StrategyTesterSideBreakdownRow[];
   monthlyReturns?: readonly StrategyTesterMonthlyReturnRow[];
+  excursionPoints?: readonly StrategyTesterExcursionPoint[];
+  topDrawdowns?: readonly StrategyTesterDrawdownRow[];
+  comparisonCurves?: readonly StrategyTesterComparisonCurve[];
   state: StrategyTesterPanelStateModel;
 }
 
@@ -438,9 +544,23 @@ export interface StrategyTesterDataEquityPointInput {
   timestampMs: number;
   timeLabel?: string;
   equity: number;
+  grossValue?: number;
   drawdown?: number;
   benchmarkValue?: number;
+  rollLabel?: string;
   tradeId?: string;
+}
+
+export interface StrategyTesterDataDrawdownInput {
+  rank: number;
+  peakTimeMs: number;
+  troughTimeMs: number;
+  recoveryTimeMs?: number | null;
+  peakEquity?: number;
+  troughEquity?: number;
+  maxDrawdownPct: number;
+  peakToTroughBars: number;
+  recoveryBars?: number | null;
 }
 
 export interface StrategyTesterDataTradeInput {
@@ -520,6 +640,10 @@ export interface StrategyTesterDataModelInput {
     short: StrategyTesterDataSideStatsInput;
   } | null;
   monthlyReturns?: readonly StrategyTesterDataMonthlyReturnInput[];
+  excursionPoints?: readonly StrategyTesterExcursionPoint[];
+  topDrawdowns?: readonly StrategyTesterDataDrawdownInput[];
+  comparisonCurves?: readonly StrategyTesterComparisonCurve[];
+  includeExcursionsTab?: boolean;
   formatTime?: (timestampMs: number) => string;
   formatQuantity?: (qty: number) => string;
   formatFee?: (commission: number) => string;
@@ -528,6 +652,7 @@ export interface StrategyTesterDataModelInput {
     overview?: string;
     trades?: string;
     ratios?: string;
+    excursions?: string;
   };
   tabs?: readonly StrategyTesterTabModel[];
 }
@@ -695,12 +820,16 @@ export function buildStrategyTesterPanelModel(
 
   const equityCurve: StrategyTesterEquityPoint[] = input.equityPoints.map((pt, idx) => {
     const dd = typeof pt.drawdown === "number" && Number.isFinite(pt.drawdown) ? pt.drawdown : 0;
+    const timeSec = Number.isFinite(pt.timestampMs) ? Math.floor(pt.timestampMs / 1_000) : undefined;
     return {
       id: pt.id ?? `${eqPrefix}-${idx}`,
+      timeSec,
       timeLabel: pt.timeLabel ?? formatTime(pt.timestampMs),
       equityLabel: `${currency}${Math.round(pt.equity).toLocaleString()}`,
       value: pt.equity,
+      grossValue: pt.grossValue,
       benchmarkValue: pt.benchmarkValue,
+      rollLabel: pt.rollLabel,
       drawdown: dd,
       drawdownLabel: `-${(Math.abs(dd) * 100).toFixed(2)}%`,
       tradeId: pt.tradeId ?? tradeByTs.get(pt.timestampMs),
@@ -709,6 +838,7 @@ export function buildStrategyTesterPanelModel(
 
   const trades: StrategyTesterTradeRow[] = [];
   const tradeDetails: StrategyTesterTradeDetail[] = [];
+  const derivedExcursions: StrategyTesterExcursionPoint[] = [];
 
   for (const tr of input.trades) {
     const symbol = tr.symbol ?? input.symbol;
@@ -805,28 +935,97 @@ export function buildStrategyTesterPanelModel(
       fields.push(...tr.extraFields);
     }
 
+    const locateIntent: TradeLocationIntent = {
+      kind: "locate-trade",
+      tradeId: tr.id,
+      symbol,
+      entryTime: entrySec,
+      exitTime: exitSec,
+      entryPrice: tr.entryPrice,
+      exitPrice: tr.exitPrice ?? tr.entryPrice,
+      side: tr.side,
+      quantity: tr.quantity,
+      realizedPnl: pnlVal,
+      sourceChartId: input.sourceChartId ?? `chart-${symbol}`,
+    };
+
     tradeDetails.push({
       tradeId: tr.id,
       title: `${symbol} · ${sideText} ${qtyLabel}`,
       subtitle: entryLabel,
       statusLabel: tr.statusLabel ?? tr.actionLabel ?? defaultActionLabel,
       fields,
-      locateIntent: {
-        kind: "locate-trade",
-        tradeId: tr.id,
-        symbol,
-        entryTime: entrySec,
-        exitTime: exitSec,
-        entryPrice: tr.entryPrice,
-        exitPrice: tr.exitPrice ?? tr.entryPrice,
-        side: tr.side,
-        quantity: tr.quantity,
-        realizedPnl: pnlVal,
-        sourceChartId: input.sourceChartId ?? `chart-${symbol}`,
-      },
+      locateIntent,
       locateLabel,
     });
+
+    if (
+      hasPnl &&
+      tr.action !== "open" &&
+      (tr.maeAmount !== undefined || tr.mfeAmount !== undefined)
+    ) {
+      derivedExcursions.push({
+        tradeId: tr.id,
+        side: tr.side,
+        pnl: pnlVal,
+        maeAmount: tr.maeAmount ?? 0,
+        mfeAmount: tr.mfeAmount ?? 0,
+        maePct: tr.maePct,
+        mfePct: tr.mfePct,
+        label: `${symbol} · ${entryLabel}`,
+        locateIntent,
+      });
+    }
   }
+
+  const excursionPoints: readonly StrategyTesterExcursionPoint[] =
+    input.excursionPoints ?? derivedExcursions;
+
+  const topDrawdowns: StrategyTesterDrawdownRow[] = (input.topDrawdowns ?? []).map((dd) => {
+    const peakSec = Math.floor(dd.peakTimeMs / 1_000);
+    const troughSec = Math.floor(dd.troughTimeMs / 1_000);
+    const recSec =
+      dd.recoveryTimeMs !== undefined && dd.recoveryTimeMs !== null
+        ? Math.floor(dd.recoveryTimeMs / 1_000)
+        : null;
+    const recText =
+      dd.recoveryBars !== undefined && dd.recoveryBars !== null
+        ? isEn
+          ? `${dd.peakToTroughBars}b ↓ / ${dd.recoveryBars}b ↑`
+          : `${dd.peakToTroughBars}根↓ / ${dd.recoveryBars}根修复`
+        : isEn
+          ? `${dd.peakToTroughBars}b ↓ / unrecovered`
+          : `${dd.peakToTroughBars}根↓ / 未修复`;
+    return {
+      id: `dd-${dd.rank}`,
+      rank: dd.rank,
+      depthPct: Math.abs(dd.maxDrawdownPct),
+      depthLabel: `-${Math.abs(dd.maxDrawdownPct).toFixed(2)}%`,
+      peakToTroughBars: dd.peakToTroughBars,
+      recoveryBars: dd.recoveryBars ?? null,
+      windowLabel: `${formatTime(dd.peakTimeMs)} → ${formatTime(dd.troughTimeMs)}`,
+      durationLabel: recText,
+      peakTimeSec: peakSec,
+      troughTimeSec: troughSec,
+      recoveryTimeSec: recSec,
+      locateIntent: {
+        kind: "locate-trade",
+        tradeId: `dd-${dd.rank}`,
+        symbol: input.symbol,
+        entryTime: peakSec,
+        exitTime: recSec ?? troughSec,
+        entryPrice: dd.peakEquity ?? 0,
+        exitPrice: dd.troughEquity ?? 0,
+        side: "short",
+        quantity: 0,
+        realizedPnl:
+          dd.peakEquity !== undefined && dd.troughEquity !== undefined
+            ? dd.troughEquity - dd.peakEquity
+            : 0,
+        sourceChartId: input.sourceChartId ?? `chart-${input.symbol}`,
+      },
+    };
+  });
 
   const sideBreakdown = input.sideStats
     ? buildStrategyTesterSideBreakdown(input.sideStats, {
@@ -837,6 +1036,11 @@ export function buildStrategyTesterPanelModel(
   const monthlyReturns = input.monthlyReturns
     ? buildStrategyTesterMonthlyReturnRows(input.monthlyReturns)
     : [];
+
+  const wantExcursionsTab =
+    input.includeExcursionsTab === true ||
+    input.excursionPoints !== undefined ||
+    topDrawdowns.length > 0;
 
   const tabs: readonly StrategyTesterTabModel[] =
     input.tabs ??
@@ -860,6 +1064,15 @@ export function buildStrategyTesterPanelModel(
             },
           ]
         : []),
+      ...(wantExcursionsTab && (excursionPoints.length > 0 || topDrawdowns.length > 0)
+        ? [
+            {
+              id: "excursions" as const,
+              label: input.tabLabels?.excursions ?? (isEn ? "Excursions" : "偏移/回撤"),
+              badgeLabel: `${excursionPoints.length || topDrawdowns.length}`,
+            },
+          ]
+        : []),
     ];
 
   return {
@@ -878,6 +1091,12 @@ export function buildStrategyTesterPanelModel(
     equityCurve,
     sideBreakdown: sideBreakdown.length > 0 ? sideBreakdown : undefined,
     monthlyReturns: monthlyReturns.length > 0 ? monthlyReturns : undefined,
+    excursionPoints: excursionPoints.length > 0 ? excursionPoints : undefined,
+    topDrawdowns: topDrawdowns.length > 0 ? topDrawdowns : undefined,
+    comparisonCurves:
+      input.comparisonCurves && input.comparisonCurves.length > 0
+        ? input.comparisonCurves
+        : undefined,
     state: {
       status: input.status ?? "ready",
       activeTabId: input.activeTabId ?? "overview",

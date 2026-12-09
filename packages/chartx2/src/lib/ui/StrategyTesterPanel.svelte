@@ -3,7 +3,10 @@
     buildStrategyTesterCurveGeometry,
     resolveStrategyTesterMessages,
     type StrategyTesterAction,
+    type StrategyTesterComparisonCurve,
+    type StrategyTesterDrawdownRow,
     type StrategyTesterEquityPoint,
+    type StrategyTesterExcursionPoint,
     type StrategyTesterFilterOption,
     type StrategyTesterMessages,
     type StrategyTesterParameterField,
@@ -14,8 +17,31 @@
     type StrategyTesterTradeDetail,
     type StrategyTesterTradeRow,
   } from "../public/strategy-tester";
+  import type {
+    PhaseOneCandlestickData,
+    PhaseOneHistogramData,
+    PhaseOneLineData,
+    PhaseOneSeriesMarker,
+  } from "../public/market";
+  import type {
+    PhaseOneMarketChartBgBand,
+    PhaseOneMarketChartCrosshairEvent,
+    PhaseOneMarketChartOverlayLine,
+    PhaseOneMarketChartSurfaceModel,
+  } from "../public/market-chart-surface";
   import type { TradeLocationIntent } from "../public/performance";
-  import type { ChartxLocale } from "../visual-theme";
+  import {
+    DEFAULT_CHARTX_VISUAL_THEME,
+    resolveChartxVisualThemeFromElement,
+    serializeChartxVisualThemeStyle,
+    type ChartxLocale,
+    type ChartxVisualTheme,
+  } from "../visual-theme";
+  import {
+    ExcursionDistributionCanvas,
+    type ExcursionViewMode,
+  } from "../internal/performance/views/excursion-distribution-canvas";
+  import PhaseOneMarketChartSurface from "./PhaseOneMarketChartSurface.svelte";
 
   const EMPTY_PANEL: StrategyTesterPanelModel = {
     title: "Strategy Tester",
@@ -40,6 +66,10 @@
     density?: "default" | "compact";
     locale?: ChartxLocale;
     messages?: Partial<StrategyTesterMessages>;
+    theme?: ChartxVisualTheme;
+    currencySymbol?: string;
+    syncedCrosshairTime?: number | null;
+    onCrosshairMove?: (event: PhaseOneMarketChartCrosshairEvent) => void;
     locateOnRowClick?: boolean;
     onLocateTrade?: (intent: TradeLocationIntent) => void | Promise<void>;
     onRunAction?: (
@@ -59,6 +89,10 @@
     density = "default",
     locale = "en-US",
     messages = undefined,
+    theme = undefined,
+    currencySymbol = undefined,
+    syncedCrosshairTime = null,
+    onCrosshairMove = undefined,
     locateOnRowClick = false,
     onLocateTrade = () => {},
     onRunAction = () => {},
@@ -99,12 +133,19 @@
     return `left: ${horizontal.toFixed(2)}%; top: ${topPct.toFixed(2)}%;`;
   }
 
+  let rootEl = $state<HTMLElement | null>(null);
   let activeTabId = $state("overview");
   let activeRunOptionId = $state("default");
   let activeFilterId = $state("all");
   let selectedTradeId = $state<string | null>(null);
   let parameterDraft = $state<Record<string, string>>({});
   let actionBanner = $state("");
+  let overlaysMenuOpen = $state(false);
+  let showGrossOverlay = $state(false);
+  let showBenchmarkOverlay = $state(false);
+  let showRegimeMarkers = $state(false);
+  let showComparisonOverlay = $state(true);
+  let excursionMode = $state<ExcursionViewMode>("split");
   let lastModelStateKey = "";
   let lastParameterDraftKey = "";
 
@@ -220,6 +261,24 @@
   const effectiveEquityCurve = $derived(effectiveRunOption?.equityCurve ?? model.equityCurve);
   const effectiveSideBreakdown = $derived(effectiveRunOption?.sideBreakdown ?? model.sideBreakdown ?? []);
   const effectiveMonthlyReturns = $derived(effectiveRunOption?.monthlyReturns ?? model.monthlyReturns ?? []);
+  const effectiveExcursionPoints = $derived(
+    effectiveRunOption?.excursionPoints ?? model.excursionPoints ?? [],
+  );
+  const effectiveTopDrawdowns = $derived(
+    effectiveRunOption?.topDrawdowns ?? model.topDrawdowns ?? [],
+  );
+  const effectiveComparisonCurves = $derived(
+    effectiveRunOption?.comparisonCurves ?? model.comparisonCurves ?? [],
+  );
+  const resolvedTheme = $derived(
+    theme ??
+      (rootEl
+        ? resolveChartxVisualThemeFromElement(rootEl, "tester-auto")
+        : DEFAULT_CHARTX_VISUAL_THEME),
+  );
+  const resolvedCurrency = $derived(
+    currencySymbol ?? (locale === "en-US" ? "$" : "¥"),
+  );
   const activeTab = $derived(model.tabs.find((tab) => tab.id === activeTabId) ?? model.tabs[0] ?? null);
   const activeFilter = $derived(
     effectiveFilterOptions.find((option) => option.id === activeFilterId) ?? effectiveFilterOptions[0] ?? null,
@@ -270,6 +329,263 @@
     effectiveSideBreakdown.length > 0 || effectiveMonthlyReturns.length > 0,
   );
   const showAnalytics = $derived(isAnalyticsTab && hasAnalyticsData);
+  const showExcursions = $derived(activeTabId === "excursions");
+  const hasExcursionsData = $derived(
+    effectiveExcursionPoints.length > 0 || effectiveTopDrawdowns.length > 0,
+  );
+  const renderAnchorPointButtons = $derived(visibleEquityCurve.length <= 64);
+
+  const hasGrossOverlay = $derived(
+    visibleEquityCurve.some((pt) => typeof pt.grossValue === "number" && Number.isFinite(pt.grossValue)),
+  );
+  const hasBenchmarkOverlay = $derived(
+    visibleEquityCurve.some(
+      (pt) => typeof pt.benchmarkValue === "number" && Number.isFinite(pt.benchmarkValue),
+    ),
+  );
+  const hasRollMarkers = $derived(
+    visibleEquityCurve.some((pt) => typeof pt.rollLabel === "string" && pt.rollLabel.length > 0),
+  );
+  const hasRegimeOverlay = $derived(hasRollMarkers || effectiveTopDrawdowns.length > 0);
+  const hasComparisonOverlay = $derived(effectiveComparisonCurves.length > 0);
+  const hasAnyOverlayOption = $derived.by(() => {
+    if (hasGrossOverlay) return true;
+    if (hasBenchmarkOverlay) return true;
+    if (hasRegimeOverlay) return true;
+    return hasComparisonOverlay;
+  });
+  const activeOverlayCount = $derived(
+    (hasGrossOverlay && showGrossOverlay ? 1 : 0) +
+      (hasBenchmarkOverlay && showBenchmarkOverlay ? 1 : 0) +
+      (hasRegimeOverlay && showRegimeMarkers ? 1 : 0) +
+      (hasComparisonOverlay && showComparisonOverlay ? effectiveComparisonCurves.length : 0),
+  );
+
+  function sanitizeAscendingLineData(raw: readonly PhaseOneLineData[]): PhaseOneLineData[] {
+    if (raw.length === 0) return [];
+    const sorted = [...raw]
+      .filter((pt) => Number.isFinite(pt.time) && Number.isFinite(pt.value))
+      .sort((a, b) => a.time - b.time);
+    const out: PhaseOneLineData[] = [];
+    for (const pt of sorted) {
+      const tSec = Math.floor(pt.time);
+      const last = out[out.length - 1];
+      if (last && last.time === tSec) {
+        out[out.length - 1] = { time: tSec, value: pt.value };
+      } else {
+        out.push({ time: tSec, value: pt.value });
+      }
+    }
+    return out;
+  }
+
+  const equitySurfaceModel = $derived.by((): PhaseOneMarketChartSurfaceModel => {
+    const pts = visibleEquityCurve;
+    if (pts.length === 0) {
+      return {
+        symbol: model.title || "Equity",
+        timeframeLabel: "EQ",
+        chartType: "area",
+        bars: [],
+        emptyLabel: t.noEquityPoints,
+      };
+    }
+
+    const bars: PhaseOneCandlestickData[] = [];
+    const ddData: PhaseOneHistogramData[] = [];
+    const grossLine: PhaseOneLineData[] = [];
+    const benchLine: PhaseOneLineData[] = [];
+    const markers: PhaseOneSeriesMarker[] = [];
+
+    let runningPeak = pts[0]!.value;
+    let prevSec = -Infinity;
+    for (let i = 0; i < pts.length; i += 1) {
+      const p = pts[i]!;
+      const rawSec =
+        typeof p.timeSec === "number" && Number.isFinite(p.timeSec)
+          ? Math.floor(p.timeSec)
+          : 1_700_000_000 + i * 3_600;
+      const tSec = i === 0 ? rawSec : Math.max(prevSec + 1, rawSec);
+      prevSec = tSec;
+
+      if (p.value > runningPeak) runningPeak = p.value;
+      const ddRatio =
+        typeof p.drawdown === "number" && Number.isFinite(p.drawdown)
+          ? Math.max(0, Math.abs(p.drawdown))
+          : runningPeak > 0
+            ? Math.max(0, (runningPeak - p.value) / runningPeak)
+            : 0;
+      const ddPct = -Number((ddRatio * 100).toFixed(3));
+
+      bars.push({
+        time: tSec,
+        open: p.value,
+        high: p.value,
+        low: p.value,
+        close: p.value,
+      });
+      ddData.push({
+        time: tSec,
+        value: ddPct,
+        color: resolvedTheme.colors.negative,
+      });
+
+      if (typeof p.grossValue === "number" && Number.isFinite(p.grossValue)) {
+        grossLine.push({ time: tSec, value: p.grossValue });
+      }
+      if (typeof p.benchmarkValue === "number" && Number.isFinite(p.benchmarkValue)) {
+        benchLine.push({ time: tSec, value: p.benchmarkValue });
+      }
+      if (showRegimeMarkers && p.rollLabel) {
+        markers.push({
+          markerId: `roll-${i}-${tSec}`,
+          time: tSec,
+          position: "aboveBar",
+          shape: "circle",
+          color: resolvedTheme.colors.warning,
+          text: p.rollLabel,
+        });
+      }
+    }
+
+    const overlayLines: PhaseOneMarketChartOverlayLine[] = [];
+    if (showGrossOverlay && grossLine.length > 0) {
+      overlayLines.push({
+        id: "gross-equity",
+        label: t.overlayGrossLabel ?? "Gross",
+        color: resolvedTheme.colors.info,
+        lineWidth: 1.5,
+        lineStyle: "dashed",
+        data: grossLine,
+      });
+    }
+    if (showBenchmarkOverlay && benchLine.length > 0) {
+      overlayLines.push({
+        id: "benchmark-equity",
+        label: t.overlayBenchmarkLabel ?? "Buy & Hold",
+        color: resolvedTheme.colors.secondarySeries,
+        lineWidth: 1.6,
+        lineStyle: "dotted",
+        data: benchLine,
+      });
+    }
+    if (showComparisonOverlay && effectiveComparisonCurves.length > 0) {
+      const fallbackColors = [
+        resolvedTheme.colors.secondarySeries,
+        resolvedTheme.colors.positive,
+        resolvedTheme.colors.warning,
+      ];
+      effectiveComparisonCurves.forEach((curve: StrategyTesterComparisonCurve, idx: number) => {
+        const cleaned = sanitizeAscendingLineData(
+          curve.points.map((pt) => ({ time: pt.timeSec, value: pt.value })),
+        );
+        if (cleaned.length > 0) {
+          overlayLines.push({
+            id: `cmp-${curve.id}`,
+            label: curve.label,
+            color: curve.color ?? fallbackColors[idx % fallbackColors.length],
+            lineWidth: 1.7,
+            lineStyle: curve.lineStyle ?? "solid",
+            data: cleaned,
+          });
+        }
+      });
+    }
+
+    const bgBands: PhaseOneMarketChartBgBand[] = [];
+    if (showRegimeMarkers && effectiveTopDrawdowns.length > 0) {
+      for (const dd of effectiveTopDrawdowns.slice(0, 5)) {
+        if (dd.peakTimeSec !== undefined && dd.troughTimeSec !== undefined) {
+          bgBands.push({
+            id: dd.id,
+            startTime: dd.peakTimeSec,
+            endTime: dd.recoveryTimeSec ?? dd.troughTimeSec,
+            color: resolvedTheme.colors.selection,
+          });
+        }
+      }
+    }
+
+    return {
+      symbol: model.title || "Equity",
+      timeframeLabel: "NAV",
+      chartType: "area",
+      bars,
+      overlayLines: overlayLines.length > 0 ? overlayLines : undefined,
+      bgBands: bgBands.length > 0 ? bgBands : undefined,
+      markers: markers.length > 0 ? markers : undefined,
+      showSessionBreaks: false,
+      showCountdown: false,
+      showLastPriceLine: true,
+      syncedCrosshairTime: syncedCrosshairTime ?? null,
+      priceFormatter: (val: number) =>
+        `${resolvedCurrency}${Math.round(val).toLocaleString()}`,
+      indicatorPanes: [
+        {
+          id: "underwater-dd",
+          title: `${t.maxDrawdownLabel} (%)`,
+          height: density === "compact" ? 50 : 64,
+          removable: false,
+          configurable: false,
+          reorderable: false,
+          series: [
+            {
+              id: "underwater-dd-hist",
+              kind: "histogram",
+              label: "DD%",
+              color: resolvedTheme.colors.negative,
+              data: ddData,
+            },
+          ],
+        },
+      ],
+    };
+  });
+
+  function selectExcursionPoint(pt: StrategyTesterExcursionPoint): void {
+    selectedTradeId = pt.tradeId;
+    if (locateOnRowClick && pt.locateIntent) {
+      void onLocateTrade(pt.locateIntent);
+    }
+  }
+
+  function selectDrawdownRow(dd: StrategyTesterDrawdownRow): void {
+    if (dd.locateIntent) {
+      void onLocateTrade(dd.locateIntent);
+    }
+  }
+
+  function mountExcursionCanvas(node: HTMLCanvasElement) {
+    const instance = new ExcursionDistributionCanvas(
+      node,
+      {
+        mode: excursionMode,
+        points: effectiveExcursionPoints,
+        selectedTradeId: resolvedSelectedTradeId,
+        theme: resolvedTheme,
+        locale,
+        currencySymbol: resolvedCurrency,
+      },
+      selectExcursionPoint,
+    );
+
+    $effect(() => {
+      instance.update({
+        mode: excursionMode,
+        points: effectiveExcursionPoints,
+        selectedTradeId: resolvedSelectedTradeId,
+        theme: resolvedTheme,
+        locale,
+        currencySymbol: resolvedCurrency,
+      });
+    });
+
+    return {
+      destroy() {
+        instance.destroy();
+      },
+    };
+  }
 
   $effect(() => {
     const nextModelStateKey = `${model.title}:${model.runLabel ?? ""}:${model.state.activeTabId}:${model.activeRunOptionId ?? ""}:${model.activeFilterId ?? ""}`;
@@ -321,8 +637,10 @@
 </script>
 
 <section
+  bind:this={rootEl}
   class="strategy-tester-panel"
   class:compact={density === "compact"}
+  style={theme ? serializeChartxVisualThemeStyle(theme) : undefined}
   data-strategy-tester-panel
   data-strategy-tester-density={density}
   data-strategy-tester-locale={locale}
@@ -602,43 +920,113 @@
       <section class="equity-card" data-strategy-tester-section="equity">
         <div class="section-header">
           <h3>{t.equityCurveHeading}</h3>
-          <span class="section-detail">{visibleEquityCurve.length} {t.pointsUnit}</span>
-        </div>
-        {#if hasEquity}
-          <div class="equity-viewport" data-strategy-tester-equity>
-            <svg
-              class="curve-svg"
-              viewBox="0 0 1000 180"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              data-strategy-tester-equity-svg
-            >
-              <line x1="0" y1="118" x2="1000" y2="118" class="curve-divider" />
-              {#if curveGeometry.equityAreaPath}
-                <path d={curveGeometry.equityAreaPath} class="equity-area-path" />
-                <path d={curveGeometry.equityPath} class="equity-line-path" />
-              {/if}
-              {#if curveGeometry.drawdownAreaPath}
-                <path
-                  d={curveGeometry.drawdownAreaPath}
-                  class="drawdown-area-path"
-                  data-strategy-tester-drawdown-svg
-                />
-                <path d={curveGeometry.drawdownLinePath} class="drawdown-line-path" />
-              {/if}
-            </svg>
-            {#each visibleEquityCurve as point, index}
+          <div class="equity-header-controls">
+            {#if hasAnyOverlayOption}
               <button
                 type="button"
-                class:active={pointIsActive(point)}
-                class="equity-point"
-                style={pointStyle(point, index, visibleEquityCurve.length, equityBounds.min, equityBounds.max)}
-                data-strategy-tester-equity-point={point.id}
-                data-strategy-tester-equity-active={pointIsActive(point) ? "true" : "false"}
-                aria-label={`${point.timeLabel} ${point.equityLabel}`}
-                onclick={() => selectTrade(point.tradeId ?? null)}
-              ></button>
-            {/each}
+                class="overlays-toggle-btn"
+                class:active={overlaysMenuOpen || activeOverlayCount > 0}
+                data-strategy-tester-overlays-btn
+                onclick={() => (overlaysMenuOpen = !overlaysMenuOpen)}
+              >
+                <span>{t.overlaysButtonLabel ?? "Overlays"}</span>
+                {#if activeOverlayCount > 0}
+                  <span class="overlay-count-badge">{activeOverlayCount}</span>
+                {/if}
+              </button>
+            {/if}
+            <span class="section-detail">{visibleEquityCurve.length} {t.pointsUnit}</span>
+          </div>
+        </div>
+        {#if overlaysMenuOpen && hasAnyOverlayOption}
+          <div class="overlays-popover" data-strategy-tester-overlays-menu>
+            {#if hasGrossOverlay}
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={showGrossOverlay}
+                data-strategy-tester-overlay-toggle="gross"
+                data-strategy-tester-overlay-active={showGrossOverlay ? "true" : "false"}
+                onclick={() => (showGrossOverlay = !showGrossOverlay)}
+              >
+                {t.overlayGrossLabel ?? "Gross (Zero Cost)"}
+              </button>
+            {/if}
+            {#if hasBenchmarkOverlay}
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={showBenchmarkOverlay}
+                data-strategy-tester-overlay-toggle="benchmark"
+                data-strategy-tester-overlay-active={showBenchmarkOverlay ? "true" : "false"}
+                onclick={() => (showBenchmarkOverlay = !showBenchmarkOverlay)}
+              >
+                {t.overlayBenchmarkLabel ?? "Benchmark (Buy & Hold)"}
+              </button>
+            {/if}
+            {#if hasRegimeOverlay}
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={showRegimeMarkers}
+                data-strategy-tester-overlay-toggle="markers"
+                data-strategy-tester-overlay-active={showRegimeMarkers ? "true" : "false"}
+                onclick={() => (showRegimeMarkers = !showRegimeMarkers)}
+              >
+                {t.overlayMarkersLabel ?? "Regimes & Drawdown Bands"}
+              </button>
+            {/if}
+            {#if hasComparisonOverlay}
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={showComparisonOverlay}
+                data-strategy-tester-overlay-toggle="compare"
+                data-strategy-tester-overlay-active={showComparisonOverlay ? "true" : "false"}
+                onclick={() => (showComparisonOverlay = !showComparisonOverlay)}
+              >
+                {t.overlayCompareLabel ?? "Comparison Runs"} ({effectiveComparisonCurves.length})
+              </button>
+            {/if}
+          </div>
+        {/if}
+        {#if hasEquity}
+          <div class="equity-viewport" data-strategy-tester-equity>
+            <div
+              class="equity-chart-host"
+              data-strategy-tester-equity-chart
+              data-strategy-tester-equity-svg
+              data-strategy-tester-drawdown-svg
+            >
+              <PhaseOneMarketChartSurface
+                model={equitySurfaceModel}
+                chrome="integrated"
+                density="compact"
+                readoutDisplay="tooltip"
+                showPriceAxisQuickControls={false}
+                showPriceAxisPlusButton={false}
+                showDrawingToolbar={false}
+                showPaneControls={false}
+                enableContextMenu={false}
+                theme={resolvedTheme}
+                {locale}
+                {onCrosshairMove}
+              />
+            </div>
+            {#if renderAnchorPointButtons}
+              {#each visibleEquityCurve as point, index}
+                <button
+                  type="button"
+                  class:active={pointIsActive(point)}
+                  class="equity-point"
+                  style={pointStyle(point, index, visibleEquityCurve.length, equityBounds.min, equityBounds.max)}
+                  data-strategy-tester-equity-point={point.id}
+                  data-strategy-tester-equity-active={pointIsActive(point) ? "true" : "false"}
+                  aria-label={`${point.timeLabel} ${point.equityLabel}`}
+                  onclick={() => selectTrade(point.tradeId ?? null)}
+                ></button>
+              {/each}
+            {/if}
           </div>
           <div class="equity-footer">
             <div>
@@ -793,6 +1181,93 @@
           </section>
         {/if}
       {/if}
+
+      {#if showExcursions}
+        <section class="analytics-card excursions-card" data-strategy-tester-section="excursions">
+          <div class="section-header">
+            <h3>{t.excursionsHeading ?? "Excursion & Distribution"}</h3>
+            <div class="excursion-mode-bar" data-strategy-tester-excursion-modes>
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={excursionMode === "split"}
+                data-strategy-tester-excursion-mode="split"
+                onclick={() => (excursionMode = "split")}
+              >
+                {t.splitExcursionLabel ?? "All Views"}
+              </button>
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={excursionMode === "mae"}
+                data-strategy-tester-excursion-mode="mae"
+                onclick={() => (excursionMode = "mae")}
+              >
+                {t.maeScatterLabel ?? "MAE vs P&L"}
+              </button>
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={excursionMode === "mfe"}
+                data-strategy-tester-excursion-mode="mfe"
+                onclick={() => (excursionMode = "mfe")}
+              >
+                {t.mfeScatterLabel ?? "MFE vs P&L"}
+              </button>
+              <button
+                type="button"
+                class="overlay-chip"
+                class:active={excursionMode === "histogram"}
+                data-strategy-tester-excursion-mode="histogram"
+                onclick={() => (excursionMode = "histogram")}
+              >
+                {t.pnlHistogramLabel ?? "P&L Distribution"}
+              </button>
+            </div>
+          </div>
+          {#if effectiveExcursionPoints.length > 0}
+            <div class="excursion-canvas-wrap" data-strategy-tester-excursion-canvas-wrap>
+              <canvas
+                class="excursion-canvas"
+                data-strategy-tester-excursion-canvas
+                use:mountExcursionCanvas
+              ></canvas>
+            </div>
+          {:else if !hasExcursionsData}
+            <p class="section-empty" data-strategy-tester-excursions-empty>
+              {t.noExcursionsLabel ?? "No closed-trade excursions available."}
+            </p>
+          {/if}
+
+          {#if effectiveTopDrawdowns.length > 0}
+            <div class="top-drawdowns-block" data-strategy-tester-section="top-drawdowns">
+              <h4 class="sub-heading">{t.topDrawdownsHeading ?? "Top Drawdown Episodes"}</h4>
+              <div class="drawdowns-table" role="table">
+                <div class="drawdown-row header" role="row">
+                  <span role="columnheader">{t.drawdownRankColumn ?? "#"}</span>
+                  <span role="columnheader">{t.drawdownDepthColumn ?? "Depth"}</span>
+                  <span role="columnheader">{t.drawdownWindowColumn ?? "Peak → Trough"}</span>
+                  <span role="columnheader">{t.drawdownDurationColumn ?? "Bars / Recovery"}</span>
+                </div>
+                {#each effectiveTopDrawdowns as dd}
+                  <button
+                    type="button"
+                    class="drawdown-row"
+                    role="row"
+                    data-strategy-tester-drawdown-row={dd.id}
+                    onclick={() => selectDrawdownRow(dd)}
+                  >
+                    <span role="cell" class="num">#{dd.rank}</span>
+                    <span role="cell" class="num dd-val">{dd.depthLabel}</span>
+                    <span role="cell">{dd.windowLabel}</span>
+                    <span role="cell" class="num">{dd.durationLabel}</span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
+        </section>
+      {/if}
     </div>
   {/if}
 </section>
@@ -849,7 +1324,8 @@
   }
 
   .strategy-tester-panel.compact .equity-viewport {
-    min-height: 116px;
+    height: 168px;
+    min-height: 168px;
     margin-top: 4px;
   }
 
@@ -1218,16 +1694,150 @@
 
   .equity-viewport {
     position: relative;
-    min-height: 10rem;
-    margin-top: 0.8rem;
-    border-radius: var(--chartx-radius, 0.7rem);
+    height: 210px;
+    min-height: 210px;
+    margin-top: 0.55rem;
+    border-radius: var(--chartx-radius, 0.5rem);
     border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.14));
-    background:
-      linear-gradient(to top, rgba(148, 163, 184, 0.06), rgba(148, 163, 184, 0)),
-      linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-      var(--chartx-surface-canvas, #0b0e14);
-    background-size: auto, 14% 100%, auto;
+    background: var(--chartx-surface-canvas, #0b0e14);
     overflow: hidden;
+  }
+
+  .equity-chart-host {
+    width: 100%;
+    height: 100%;
+  }
+
+  .equity-header-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .overlays-toggle-btn,
+  .overlay-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.22));
+    border-radius: 3px;
+    background: var(--chartx-surface-elevated, rgba(30, 41, 59, 0.72));
+    color: var(--chartx-text-muted, #94a3b8);
+    font-size: 10.5px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .overlays-toggle-btn.active,
+  .overlay-chip.active {
+    border-color: var(--chartx-focus, #2962ff);
+    color: var(--chartx-text-primary, #e2e8f0);
+    background: color-mix(in srgb, var(--chartx-focus, #2962ff) 18%, var(--chartx-surface-elevated, #1e293b));
+  }
+
+  .overlay-count-badge {
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--chartx-focus, #2962ff);
+    color: var(--chartx-axis-active-text, #ffffff);
+    font-size: 9.5px;
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+
+  .overlays-popover {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 4px 6px;
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.16));
+    border-radius: 3px;
+    background: var(--chartx-surface-canvas, rgba(11, 14, 20, 0.65));
+  }
+
+  .excursions-card {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .excursion-mode-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .excursion-canvas-wrap {
+    width: 100%;
+    height: 186px;
+    border: 1px solid var(--chartx-border, rgba(148, 163, 184, 0.14));
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--chartx-surface-canvas, #0b0e14);
+  }
+
+  .strategy-tester-panel.compact .excursion-canvas-wrap {
+    height: 168px;
+  }
+
+  .excursion-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .top-drawdowns-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  .sub-heading {
+    margin: 0;
+    font-size: 0.74rem;
+    color: var(--chartx-text-muted, #94a3b8);
+  }
+
+  .drawdowns-table {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .drawdown-row {
+    display: grid;
+    grid-template-columns: 2.2rem 5rem minmax(8rem, 1.4fr) minmax(6.5rem, 1fr);
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+    padding: 3px 5px;
+    border: 0;
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.73rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .drawdown-row.header {
+    border-top: 0;
+    color: var(--chartx-text-muted, #94a3b8);
+    font-size: 0.7rem;
+    cursor: default;
+  }
+
+  .drawdown-row:not(.header):hover {
+    background: color-mix(in srgb, var(--chartx-focus, #2962ff) 12%, transparent);
+  }
+
+  .drawdown-row .num {
+    font-family: var(--chartx-font-numeric, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-variant-numeric: tabular-nums;
   }
 
   .curve-svg {

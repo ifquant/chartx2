@@ -1,4 +1,8 @@
 import type { OptimizationSurfaceView, ParameterSurfacePoint, ParameterValue } from "../model/types";
+import {
+  DEFAULT_CHARTX_VISUAL_THEME,
+  type ChartxVisualTheme,
+} from "../../../visual-theme";
 
 type HitTarget =
   | { kind: "heatmap-cell"; rect: Rect; runId: string }
@@ -16,17 +20,39 @@ type SceneFrame = {
   offsetY: number;
 };
 
-const THEME = {
-  background: "#fffdf7",
-  panel: "#fffaf0",
-  frame: "rgba(16, 16, 16, 0.16)",
-  grid: "rgba(16, 16, 16, 0.08)",
-  axis: "rgba(24, 24, 27, 0.35)",
-  text: "#18181b",
-  muted: "rgba(24, 24, 27, 0.54)",
-  highlight: "#c47b23",
-  pointStroke: "rgba(24, 24, 27, 0.18)",
-} as const;
+type ResolvedOptPalette = {
+  background: string;
+  panel: string;
+  frame: string;
+  grid: string;
+  axis: string;
+  text: string;
+  muted: string;
+  highlight: string;
+  pointMuted: string;
+  wireStroke: string;
+  contourStroke: string;
+  emptyCell: string;
+  cellStroke: string;
+};
+
+function resolveOptPalette(theme: ChartxVisualTheme): ResolvedOptPalette {
+  return {
+    background: theme.colors.surface,
+    panel: theme.colors.paneSurface,
+    frame: theme.colors.border,
+    grid: theme.colors.grid,
+    axis: theme.colors.axisText,
+    text: theme.colors.text,
+    muted: theme.colors.mutedText,
+    highlight: theme.colors.secondarySeries,
+    pointMuted: theme.colors.crosshair,
+    wireStroke: theme.colors.border,
+    contourStroke: theme.colors.primarySeries,
+    emptyCell: theme.colors.grid,
+    cellStroke: theme.colors.border,
+  };
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -307,6 +333,7 @@ export class OptimizationCanvasHarness {
   private readonly handlePointerMove = (event: PointerEvent) => this.onPointerMove(event);
   private readonly handlePointerUp = (event: PointerEvent) => this.onPointerUp(event);
   private view: OptimizationSurfaceView;
+  private palette: ResolvedOptPalette;
   private destroyed = false;
   private dragStart:
     | {
@@ -322,6 +349,7 @@ export class OptimizationCanvasHarness {
     initialView: OptimizationSurfaceView,
     private readonly selectRun: (runId: string) => void,
     private readonly updateCamera?: (camera: Camera) => void,
+    initialTheme: ChartxVisualTheme = DEFAULT_CHARTX_VISUAL_THEME,
   ) {
     const context = canvas.getContext("2d");
     if (context === null) {
@@ -329,11 +357,17 @@ export class OptimizationCanvasHarness {
     }
     this.context = context;
     this.view = initialView;
+    this.palette = resolveOptPalette(initialTheme);
     this.resizeObserver = new ResizeObserver(() => this.render());
     this.resizeObserver.observe(canvas);
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
+    this.render();
+  }
+
+  setTheme(theme: ChartxVisualTheme): void {
+    this.palette = resolveOptPalette(theme);
     this.render();
   }
 
@@ -353,8 +387,8 @@ export class OptimizationCanvasHarness {
   private syncSize(): { width: number; height: number } {
     const ratio = Math.max(1, window.devicePixelRatio || 1);
     const rect = this.canvas.getBoundingClientRect();
-    const width = Math.max(540, Math.round(rect.width || this.canvas.clientWidth || 760));
-    const height = Math.max(250, Math.round(rect.height || this.canvas.clientHeight || 300));
+    const width = Math.max(280, Math.round(rect.width || this.canvas.clientWidth || 640));
+    const height = Math.max(170, Math.round(rect.height || this.canvas.clientHeight || 240));
     const pixelWidth = Math.round(width * ratio);
     const pixelHeight = Math.round(height * ratio);
     if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight) {
@@ -374,19 +408,19 @@ export class OptimizationCanvasHarness {
     this.hitTargets.length = 0;
 
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = THEME.background;
+    ctx.fillStyle = this.palette.background;
     ctx.fillRect(0, 0, width, height);
 
     const panel = { x: 0.5, y: 0.5, width: width - 1, height: height - 1 };
-    ctx.fillStyle = THEME.panel;
-    ctx.strokeStyle = THEME.frame;
+    ctx.fillStyle = this.palette.panel;
+    ctx.strokeStyle = this.palette.frame;
     ctx.fillRect(panel.x, panel.y, panel.width, panel.height);
     ctx.strokeRect(panel.x, panel.y, panel.width, panel.height);
 
-    ctx.fillStyle = THEME.text;
+    ctx.fillStyle = this.palette.text;
     ctx.font = "700 13px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(this.view.title, 12, 22);
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(this.view.summary, 12, 40);
 
@@ -402,7 +436,7 @@ export class OptimizationCanvasHarness {
 
   private drawGrid(plot: Rect): void {
     const ctx = this.context;
-    ctx.strokeStyle = THEME.grid;
+    ctx.strokeStyle = this.palette.grid;
     ctx.lineWidth = 1;
     for (let index = 0; index <= 4; index += 1) {
       const y = plot.y + (plot.height / 4) * index;
@@ -449,17 +483,17 @@ export class OptimizationCanvasHarness {
 
         this.context.fillStyle =
           point === undefined
-            ? "rgba(24, 24, 27, 0.04)"
+            ? this.palette.emptyCell
             : heatColor(point.zValue, dataset.zRange.min, dataset.zRange.max);
         this.context.fillRect(rect.x, rect.y, rect.width, rect.height);
 
         if (point !== undefined) {
           if (point.runId === this.view.selectedRunId) {
-            ctx.strokeStyle = THEME.highlight;
+            ctx.strokeStyle = this.palette.highlight;
             ctx.lineWidth = 2;
             ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
           } else {
-            ctx.strokeStyle = "rgba(24, 24, 27, 0.06)";
+            ctx.strokeStyle = this.palette.cellStroke;
             ctx.lineWidth = 1;
             ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
           }
@@ -480,7 +514,7 @@ export class OptimizationCanvasHarness {
     const cellWidth = plot.width / xValues.length;
     const cellHeight = plot.height / yValues.length;
 
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
     xValues.forEach((value, index) => {
@@ -495,7 +529,7 @@ export class OptimizationCanvasHarness {
     });
 
     ctx.textAlign = "left";
-    ctx.fillStyle = THEME.text;
+    ctx.fillStyle = this.palette.text;
     ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(String(dataset.spec.xParam), plot.x, plot.y + plot.height + 34);
     ctx.save();
@@ -505,7 +539,7 @@ export class OptimizationCanvasHarness {
     ctx.restore();
 
     if (dataset.zRange !== null) {
-      ctx.fillStyle = THEME.muted;
+      ctx.fillStyle = this.palette.muted;
       ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(`z ${dataset.spec.zMetric}: ${dataset.zRange.min} -> ${dataset.zRange.max}`, plot.x + plot.width - 180, 22);
     }
@@ -638,7 +672,7 @@ export class OptimizationCanvasHarness {
         }
         const isWireframeOnly = this.view.renderMode === "wireframe-3d";
         ctx.strokeStyle = isWireframeOnly
-          ? "rgba(24, 24, 27, 0.24)"
+          ? this.palette.wireStroke
           : surfaceStrokeColorFromVertices(
               triangle.values,
               (dataset.colorRange ?? zRange).min,
@@ -664,12 +698,12 @@ export class OptimizationCanvasHarness {
         ctx.fillStyle =
           point.runId === this.view.selectedRunId
             ? pointColor(point, this.view)
-            : "rgba(24, 24, 27, 0.26)";
+            : this.palette.pointMuted;
         ctx.beginPath();
         ctx.arc(projected.x, projected.y, radius, 0, Math.PI * 2);
         ctx.fill();
         if (point.runId === this.view.selectedRunId) {
-          ctx.strokeStyle = THEME.highlight;
+          ctx.strokeStyle = this.palette.highlight;
           ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.arc(projected.x, projected.y, radius + 2.2, 0, Math.PI * 2);
@@ -685,10 +719,10 @@ export class OptimizationCanvasHarness {
       });
     });
 
-    ctx.fillStyle = THEME.text;
+    ctx.fillStyle = this.palette.text;
     ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(`${dataset.spec.xParam} / ${dataset.spec.yParam} / ${dataset.spec.zMetric}`, plot.x, plot.y + plot.height + 20);
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText("Drag to rotate", plot.x + plot.width - 88, plot.y + plot.height + 20);
   }
@@ -696,7 +730,7 @@ export class OptimizationCanvasHarness {
   private draw3DBaseGrid(plot: Rect, frame: SceneFrame): void {
     const ctx = this.context;
     const gridLines = 5;
-    ctx.strokeStyle = "rgba(24, 24, 27, 0.08)";
+    ctx.strokeStyle = this.palette.grid;
     ctx.lineWidth = 1;
 
     for (let index = 0; index <= gridLines; index += 1) {
@@ -820,7 +854,8 @@ export class OptimizationCanvasHarness {
       }
     }
 
-    ctx.strokeStyle = "rgba(34, 56, 97, 0.22)";
+    ctx.strokeStyle = this.palette.contourStroke;
+    ctx.globalAlpha = 0.35;
     ctx.lineWidth = 0.8;
     contourSegments.forEach((segment) => {
       ctx.beginPath();
@@ -828,6 +863,7 @@ export class OptimizationCanvasHarness {
       ctx.lineTo(segment.end.x, segment.end.y);
       ctx.stroke();
     });
+    ctx.globalAlpha = 1;
   }
 
   private draw3DThresholdPlane(
@@ -863,7 +899,7 @@ export class OptimizationCanvasHarness {
     ctx.stroke();
 
     const label = projectPoint({ x: -1.08, y: planeY, z: -1.08 }, this.view.camera, plot, frame);
-    ctx.fillStyle = "rgba(32, 96, 122, 0.88)";
+    ctx.fillStyle = this.palette.text;
     ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(thresholdPlane.label, label.x - 12, label.y - 6);
   }
@@ -903,12 +939,14 @@ export class OptimizationCanvasHarness {
     edges
       .sort((left, right) => left.depth - right.depth)
       .forEach((edge) => {
-      ctx.strokeStyle = edge.depth > 0 ? "rgba(24, 24, 27, 0.14)" : edge.primary ? "rgba(24, 24, 27, 0.28)" : "rgba(24, 24, 27, 0.22)";
+      ctx.strokeStyle = this.palette.frame;
+      ctx.globalAlpha = edge.depth > 0 ? 0.38 : edge.primary ? 0.92 : 0.65;
       ctx.lineWidth = edge.depth > 0 ? 0.75 : edge.primary ? 1.15 : 0.95;
       ctx.beginPath();
       ctx.moveTo(edge.start.x, edge.start.y);
       ctx.lineTo(edge.end.x, edge.end.y);
       ctx.stroke();
+      ctx.globalAlpha = 1;
     });
   }
 
@@ -919,7 +957,7 @@ export class OptimizationCanvasHarness {
     const yAxis = projectPoint({ x: -1.15, y: 1.38, z: -1.15 }, this.view.camera, plot, frame);
     const zAxis = projectPoint({ x: -1.15, y: -1.18, z: 1.28 }, this.view.camera, plot, frame);
 
-    ctx.strokeStyle = THEME.axis;
+    ctx.strokeStyle = this.palette.axis;
     ctx.lineWidth = 1.2;
     [xAxis, yAxis, zAxis].forEach((target) => {
       ctx.beginPath();
@@ -928,7 +966,7 @@ export class OptimizationCanvasHarness {
       ctx.stroke();
     });
 
-    ctx.fillStyle = THEME.muted;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(`X ${this.view.dataset.spec.xParam}`, xAxis.x + 6, xAxis.y + 2);
     ctx.fillText(`Z ${this.view.dataset.spec.zMetric}`, yAxis.x + 6, yAxis.y - 4);
@@ -947,8 +985,8 @@ export class OptimizationCanvasHarness {
       return;
     }
 
-    ctx.strokeStyle = "rgba(24, 24, 27, 0.22)";
-    ctx.fillStyle = THEME.muted;
+    ctx.strokeStyle = this.palette.frame;
+    ctx.fillStyle = this.palette.muted;
     ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
 
     const xTickValues = [xValues[0]!, xValues[Math.floor(xValues.length / 2)]!, xValues[xValues.length - 1]!];

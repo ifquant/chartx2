@@ -8,6 +8,7 @@ export { default as ChartTypePicker } from "../ui/ChartTypePicker.svelte";
 export { default as HostSurfaceSummaryCard } from "../ui/HostSurfaceSummaryCard.svelte";
 export { default as MarketChart } from "../ui/MarketChart.svelte";
 export { default as MarketPanelShell } from "../ui/MarketPanelShell.svelte";
+export { default as OptimizationSurfacePanel } from "../ui/OptimizationSurfacePanel.svelte";
 export { default as OrderBookLadderSurface } from "../ui/OrderBookLadderSurface.svelte";
 export { default as PhaseOneMarketChartSurface } from "../ui/PhaseOneMarketChartSurface.svelte";
 export { default as ShareArtifactSummaryCard } from "../ui/ShareArtifactSummaryCard.svelte";

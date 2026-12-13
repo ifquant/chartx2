@@ -345,6 +345,9 @@ export type TradeLocationIntent = {
   symbol: string;
   entryTime: number;
   exitTime: number;
+  /** Optional sub-second composite identity preserving ms + eventSeq for HFT multi-event selection. */
+  entryEventKey?: { readonly timestampMs: number; readonly eventSeq: number };
+  exitEventKey?: { readonly timestampMs: number; readonly eventSeq: number };
   entryPrice: number;
   exitPrice: number;
   side: TradeSide;

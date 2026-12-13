@@ -405,6 +405,10 @@ export interface StrategyTesterEquityPoint {
   id: string;
   /** Numeric bar timestamp in integer Unix seconds for MarketChart time-axis & crosshair sync. */
   timeSec?: number;
+  /** Exact millisecond timestamp preserved alongside `eventSeq` for sub-second HFT precision. */
+  timestampMs?: number;
+  /** Monotonic sub-second sequence disambiguating same-millisecond events. */
+  eventSeq?: number;
   timeLabel: string;
   equityLabel: string;
   value: number;
@@ -542,6 +546,8 @@ export interface StrategyTesterPanelModel {
 export interface StrategyTesterDataEquityPointInput {
   id?: string;
   timestampMs: number;
+  /** Optional monotonic sequence number disambiguating multiple events within the same millisecond. */
+  eventSeq?: number;
   timeLabel?: string;
   equity: number;
   grossValue?: number;
@@ -577,6 +583,9 @@ export interface StrategyTesterDataTradeInput {
   statusLabel?: string;
   entryTimeMs: number;
   exitTimeMs?: number;
+  /** Optional monotonic event sequence disambiguating sub-second / same-ms trades. */
+  entryEventSeq?: number;
+  exitEventSeq?: number;
   entryTimeLabel?: string;
   exitTimeLabel?: string;
   entryPrice: number;
@@ -810,8 +819,15 @@ export function buildStrategyTesterPanelModel(
     input.locateLabel ??
     (isEn ? "Locate on chart" : "在主图定位 K 线");
 
+  const tradeBySubSecondKey = new Map<string, string>();
   const tradeByTs = new Map<number, string>();
   for (const tr of input.trades) {
+    if (tr.entryEventSeq !== undefined) {
+      tradeBySubSecondKey.set(`${Math.trunc(tr.entryTimeMs)}#${Math.trunc(tr.entryEventSeq)}`, tr.id);
+    }
+    if (tr.exitTimeMs !== undefined && tr.exitEventSeq !== undefined) {
+      tradeBySubSecondKey.set(`${Math.trunc(tr.exitTimeMs)}#${Math.trunc(tr.exitEventSeq)}`, tr.id);
+    }
     tradeByTs.set(tr.entryTimeMs, tr.id);
     if (tr.exitTimeMs !== undefined) {
       tradeByTs.set(tr.exitTimeMs, tr.id);
@@ -821,9 +837,15 @@ export function buildStrategyTesterPanelModel(
   const equityCurve: StrategyTesterEquityPoint[] = input.equityPoints.map((pt, idx) => {
     const dd = typeof pt.drawdown === "number" && Number.isFinite(pt.drawdown) ? pt.drawdown : 0;
     const timeSec = Number.isFinite(pt.timestampMs) ? Math.floor(pt.timestampMs / 1_000) : undefined;
+    const compositeMatch =
+      pt.eventSeq !== undefined
+        ? tradeBySubSecondKey.get(`${Math.trunc(pt.timestampMs)}#${Math.trunc(pt.eventSeq)}`)
+        : undefined;
     return {
       id: pt.id ?? `${eqPrefix}-${idx}`,
       timeSec,
+      timestampMs: Number.isFinite(pt.timestampMs) ? Math.trunc(pt.timestampMs) : undefined,
+      eventSeq: pt.eventSeq,
       timeLabel: pt.timeLabel ?? formatTime(pt.timestampMs),
       equityLabel: `${currency}${Math.round(pt.equity).toLocaleString()}`,
       value: pt.equity,
@@ -832,7 +854,7 @@ export function buildStrategyTesterPanelModel(
       rollLabel: pt.rollLabel,
       drawdown: dd,
       drawdownLabel: `-${(Math.abs(dd) * 100).toFixed(2)}%`,
-      tradeId: pt.tradeId ?? tradeByTs.get(pt.timestampMs),
+      tradeId: pt.tradeId ?? compositeMatch ?? tradeByTs.get(pt.timestampMs),
     };
   });
 
@@ -935,12 +957,21 @@ export function buildStrategyTesterPanelModel(
       fields.push(...tr.extraFields);
     }
 
+    const exitMs = tr.exitTimeMs ?? tr.entryTimeMs;
     const locateIntent: TradeLocationIntent = {
       kind: "locate-trade",
       tradeId: tr.id,
       symbol,
       entryTime: entrySec,
       exitTime: exitSec,
+      entryEventKey: {
+        timestampMs: Math.trunc(tr.entryTimeMs),
+        eventSeq: Math.trunc(tr.entryEventSeq ?? 0),
+      },
+      exitEventKey: {
+        timestampMs: Math.trunc(exitMs),
+        eventSeq: Math.trunc(tr.exitEventSeq ?? tr.entryEventSeq ?? 0),
+      },
       entryPrice: tr.entryPrice,
       exitPrice: tr.exitPrice ?? tr.entryPrice,
       side: tr.side,

@@ -14,4 +14,5 @@ export * from "./public/market-panel-surface";
 export * from "./public/order-book-ladder-surface";
 export * from "./public/performance";
 export * from "./public/strategy-tester";
+export * from "./public/subsecond-diagnostics";
 export * from "./visual-theme";

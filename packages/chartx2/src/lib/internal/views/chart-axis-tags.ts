@@ -180,14 +180,22 @@ export function drawTimeAxis(
   context.textBaseline = "top";
   context.fillStyle = options.axisTextColor;
 
+  let lastRightEdge = Number.NEGATIVE_INFINITY;
   for (const row of anchors) {
     const text = formatTimeAxisLabel(row.time, formatter);
     const x = layout.left + timeScale.indexToCoordinate(row.index as never);
+    const textWidth = context.measureText(text).width;
+    const tagX = clampCenterTag(x, textWidth, layout.left, layout.width - layout.right);
+    const boxWidth = Math.ceil(textWidth + 12);
+    if (tagX < lastRightEdge + 6) {
+      continue;
+    }
     drawAxisTag(context, {
       text,
-      x: clampCenterTag(x, context.measureText(text).width, layout.left, layout.width - layout.right),
+      x: tagX,
       y: layout.top + paneHeight + 8,
     }, options);
+    lastRightEdge = tagX + boxWidth;
   }
 
   if (crosshair !== null) {

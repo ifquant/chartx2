@@ -507,8 +507,9 @@
     }
 
     return {
-      symbol: model.title || "Equity",
-      timeframeLabel: "NAV",
+      symbol: "NAV",
+      timeframeLabel: "",
+      statusLabel: "",
       chartType: "area",
       bars,
       overlayLines: overlayLines.length > 0 ? overlayLines : undefined,
@@ -518,8 +519,12 @@
       showCountdown: false,
       showLastPriceLine: true,
       syncedCrosshairTime: syncedCrosshairTime ?? null,
-      priceFormatter: (val: number) =>
-        `${resolvedCurrency}${Math.round(val).toLocaleString()}`,
+      priceFormatter: (val: number) => {
+        const abs = Math.abs(val);
+        if (abs >= 1_000_000) return `${resolvedCurrency}${(val / 1_000_000).toFixed(2)}M`;
+        if (abs >= 10_000) return `${resolvedCurrency}${(val / 1_000).toFixed(1)}k`;
+        return `${resolvedCurrency}${Math.round(val).toLocaleString()}`;
+      },
       indicatorPanes: [
         {
           id: "underwater-dd",

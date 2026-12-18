@@ -2572,7 +2572,9 @@
         <span>{visualMessages.volumeShort} {readout.volume}</span>
       {/if}
     {/if}
-    <span class="status">{model.statusLabel ?? visualMessages.noChartData}</span>
+    <span class="status">
+      {model.statusLabel ?? (activeDataLength === 0 ? visualMessages.noChartData : `${model.symbol} · ${model.timeframeLabel}`)}
+    </span>
     {#if readoutActions}
       <span class="readout-actions" data-phase-one-market-chart-readout-actions>
         {@render readoutActions()}

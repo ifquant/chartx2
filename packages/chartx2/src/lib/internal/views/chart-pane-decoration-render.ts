@@ -141,11 +141,12 @@ export function drawSeriesMarkers(
   const rowsByTime = new Map(rows.map((row) => [row.time, row]));
 
   context.save();
-  context.font = '11px "SF Mono", "Menlo", monospace';
+  context.font = '10.5px "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
   context.textAlign = "center";
   context.textBaseline = "middle";
 
   const geometry: RenderedSeriesMarkerGeometry[] = [];
+  const placedTextBoxes: Array<{ x1: number; x2: number; y1: number; y2: number }> = [];
   for (const marker of markers) {
     const row = rowsByTime.get(marker.time);
     if (row === undefined) {
@@ -161,9 +162,26 @@ export function drawSeriesMarkers(
     drawMarkerShape(context, x, y, marker.shape, marker.color, marker.fill ?? "solid");
     geometry.push({ markerId: marker.markerId, time: marker.time, x, y, position: marker.position });
     if (marker.text !== "") {
-      const textY = marker.position === "belowBar" ? y + 13 : y - 13;
-      context.fillStyle = marker.color;
-      context.fillText(marker.text, x, textY);
+      const halfW = context.measureText(marker.text).width / 2 + 3;
+      const dir = marker.position === "belowBar" ? 1 : -1;
+      const baseTextY = y + dir * 13;
+      let chosenY: number | null = null;
+      for (let tier = 0; tier < 3; tier += 1) {
+        const candidateY = Math.max(8, Math.min(paneHeight - 8, baseTextY + dir * tier * 12));
+        const box = { x1: x - halfW, x2: x + halfW, y1: candidateY - 6, y2: candidateY + 6 };
+        const overlaps = placedTextBoxes.some(
+          (prev) => box.x1 < prev.x2 && box.x2 > prev.x1 && box.y1 < prev.y2 && box.y2 > prev.y1,
+        );
+        if (!overlaps) {
+          chosenY = candidateY;
+          placedTextBoxes.push(box);
+          break;
+        }
+      }
+      if (chosenY !== null) {
+        context.fillStyle = marker.color;
+        context.fillText(marker.text, x, chosenY);
+      }
     }
   }
 
@@ -494,10 +512,11 @@ export function drawTradeConnectors(
     return;
   }
   context.save();
-  context.font = '10px "SF Mono", "Menlo", monospace';
+  context.font = '10px "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
   context.textAlign = "center";
   context.textBaseline = "middle";
 
+  const placedConnBoxes: Array<{ x1: number; x2: number; y1: number; y2: number }> = [];
   for (const conn of connectors) {
     const x1 = resolveTimeX(conn.entryTime);
     const x2 = resolveTimeX(conn.exitTime);
@@ -548,16 +567,32 @@ export function drawTradeConnectors(
         : "");
     if (label !== "" && Math.hypot(x2 - x1, y2 - y1) >= 26) {
       const mx = (x1 + x2) / 2;
-      const my = Math.max(10, Math.min(paneHeight - 10, (y1 + y2) / 2 - 10));
+      const baseMy = Math.max(10, Math.min(paneHeight - 10, (y1 + y2) / 2 - 10));
       const padX = 4;
       const w = context.measureText(label).width + padX * 2;
-      context.fillStyle = withAlpha(deps.backgroundColor, 0.88);
-      context.fillRect(mx - w / 2, my - 7, w, 14);
-      context.strokeStyle = withAlpha(stroke, 0.7);
-      context.lineWidth = 1;
-      context.strokeRect(mx - w / 2, my - 7, w, 14);
-      context.fillStyle = stroke;
-      context.fillText(label, mx, my);
+      const halfW = w / 2 + 2;
+      let chosenMy: number | null = null;
+      for (const offset of [0, -15, 15]) {
+        const candidateMy = Math.max(9, Math.min(paneHeight - 9, baseMy + offset));
+        const box = { x1: mx - halfW, x2: mx + halfW, y1: candidateMy - 8, y2: candidateMy + 8 };
+        const overlaps = placedConnBoxes.some(
+          (prev) => box.x1 < prev.x2 && box.x2 > prev.x1 && box.y1 < prev.y2 && box.y2 > prev.y1,
+        );
+        if (!overlaps) {
+          chosenMy = candidateMy;
+          placedConnBoxes.push(box);
+          break;
+        }
+      }
+      if (chosenMy !== null) {
+        context.fillStyle = withAlpha(deps.backgroundColor, 0.9);
+        context.fillRect(mx - w / 2, chosenMy - 7, w, 14);
+        context.strokeStyle = withAlpha(stroke, 0.7);
+        context.lineWidth = 1;
+        context.strokeRect(mx - w / 2, chosenMy - 7, w, 14);
+        context.fillStyle = stroke;
+        context.fillText(label, mx, chosenMy);
+      }
     }
   }
 

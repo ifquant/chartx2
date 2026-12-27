@@ -17,6 +17,9 @@ export type CandlesticksRendererData = {
   upColor: string;
   downColor: string;
   wickColor: string;
+  upWickColor?: string;
+  downWickColor?: string;
+  matchBodyWickColor?: boolean;
   bodyMode?: "filled" | "hollow";
 };
 
@@ -33,19 +36,84 @@ export class CandlesticksRenderer {
 
     const bodyMode = data.bodyMode ?? "filled";
     const defaultBodyWidth = Math.max(3, Math.floor(data.barWidth));
+    const showWicks = data.wickColor !== "rgba(0, 0, 0, 0)" && data.wickColor !== "transparent";
+    const matchWicks =
+      data.matchBodyWickColor === true ||
+      data.wickColor === "match" ||
+      data.upWickColor !== undefined ||
+      data.downWickColor !== undefined;
 
-    // Pass 1: batch all wicks into a single Canvas2D path.
-    if (data.wickColor !== "rgba(0, 0, 0, 0)" && data.wickColor !== "transparent") {
-      context.strokeStyle = data.wickColor;
+    // Pass 1: draw wicks (batched by color for TradingView-grade matched silhouette and minimal stroke calls).
+    if (showWicks) {
       context.lineWidth = 1;
-      context.beginPath();
-      for (let i = 0; i < count; i += 1) {
-        const item = items[i]!;
-        const x = Math.round(item.x) + 0.5;
-        context.moveTo(x, Math.round(item.highY) + 0.5);
-        context.lineTo(x, Math.round(item.lowY) + 0.5);
+      if (matchWicks) {
+        const upWick = data.upWickColor ?? data.upColor;
+        const downWick = data.downWickColor ?? data.downColor;
+
+        let hasUp = false;
+        context.beginPath();
+        for (let i = 0; i < count; i += 1) {
+          const item = items[i]!;
+          if (!item.isUp || item.overrideColor !== undefined) continue;
+          hasUp = true;
+          const x = Math.round(item.x) + 0.5;
+          if (bodyMode === "hollow") {
+            const bodyTop = Math.min(item.openY, item.closeY);
+            const bodyBot = Math.max(item.openY, item.closeY);
+            if (item.highY < bodyTop) {
+              context.moveTo(x, Math.round(item.highY) + 0.5);
+              context.lineTo(x, Math.round(bodyTop) + 0.5);
+            }
+            if (item.lowY > bodyBot) {
+              context.moveTo(x, Math.round(bodyBot) + 0.5);
+              context.lineTo(x, Math.round(item.lowY) + 0.5);
+            }
+          } else {
+            context.moveTo(x, Math.round(item.highY) + 0.5);
+            context.lineTo(x, Math.round(item.lowY) + 0.5);
+          }
+        }
+        if (hasUp) {
+          context.strokeStyle = upWick;
+          context.stroke();
+        }
+
+        let hasDown = false;
+        context.beginPath();
+        for (let i = 0; i < count; i += 1) {
+          const item = items[i]!;
+          if (item.isUp || item.overrideColor !== undefined) continue;
+          hasDown = true;
+          const x = Math.round(item.x) + 0.5;
+          context.moveTo(x, Math.round(item.highY) + 0.5);
+          context.lineTo(x, Math.round(item.lowY) + 0.5);
+        }
+        if (hasDown) {
+          context.strokeStyle = downWick;
+          context.stroke();
+        }
+
+        for (let i = 0; i < count; i += 1) {
+          const item = items[i]!;
+          if (item.overrideColor === undefined) continue;
+          const x = Math.round(item.x) + 0.5;
+          context.strokeStyle = item.overrideColor;
+          context.beginPath();
+          context.moveTo(x, Math.round(item.highY) + 0.5);
+          context.lineTo(x, Math.round(item.lowY) + 0.5);
+          context.stroke();
+        }
+      } else {
+        context.strokeStyle = data.wickColor;
+        context.beginPath();
+        for (let i = 0; i < count; i += 1) {
+          const item = items[i]!;
+          const x = Math.round(item.x) + 0.5;
+          context.moveTo(x, Math.round(item.highY) + 0.5);
+          context.lineTo(x, Math.round(item.lowY) + 0.5);
+        }
+        context.stroke();
       }
-      context.stroke();
     }
 
     // Pass 2: draw up-candle bodies with a single style assignment.

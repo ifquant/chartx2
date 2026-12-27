@@ -110,7 +110,7 @@ describe("chart axis tag helpers", () => {
     expect(context.fillText).toHaveBeenCalled();
   });
 
-  it("draws price axis labels in the left inset when requested", () => {
+  it("draws borderless price axis labels in the left inset when requested", () => {
     const context = createMockContext();
     const priceScale = new PriceScale();
     priceScale.setHeight(200);
@@ -129,7 +129,9 @@ describe("chart axis tag helpers", () => {
       null,
     );
 
-    const firstLabelX = vi.mocked(context.fillRect).mock.calls[0]?.[0];
+    expect(context.fillRect).not.toHaveBeenCalled();
+    expect(context.strokeRect).not.toHaveBeenCalled();
+    const firstLabelX = vi.mocked(context.fillText).mock.calls[0]?.[1];
     expect(firstLabelX).toBeGreaterThanOrEqual(4);
     expect(firstLabelX).toBeLessThan(72);
   });
@@ -172,7 +174,7 @@ describe("chart axis tag helpers", () => {
     expect(vi.mocked(context.fillText).mock.calls.at(-1)?.[0]).toMatch(/\.\.\.$/);
   });
 
-  it("keeps price axis labels inside the pane bounds", () => {
+  it("keeps borderless price axis labels inside the pane bounds and prevents overlap on short subpanes", () => {
     const context = createMockContext();
     const priceScale = new PriceScale();
     priceScale.setHeight(200);
@@ -191,8 +193,34 @@ describe("chart axis tag helpers", () => {
       null,
     );
 
-    const labelTops = vi.mocked(context.fillRect).mock.calls.map((call) => call[1]);
-    expect(Math.min(...labelTops)).toBeGreaterThanOrEqual(layout.top);
-    expect(Math.max(...labelTops)).toBeLessThanOrEqual(layout.top + 200 - 18);
+    expect(context.fillRect).not.toHaveBeenCalled();
+    expect(context.strokeRect).not.toHaveBeenCalled();
+    const labelCenters = vi.mocked(context.fillText).mock.calls.map((call) => call[2]);
+    expect(labelCenters.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...labelCenters)).toBeGreaterThanOrEqual(layout.top + 9);
+    expect(Math.max(...labelCenters)).toBeLessThanOrEqual(layout.top + 200 - 9);
+
+    // Short 2x2 subpane height (56px): adaptive sparse ticks must never overlap vertically.
+    const shortCtx = createMockContext();
+    const shortScale = new PriceScale();
+    shortScale.setHeight(56);
+    shortScale.setPriceRange(new PriceRangeImpl(0, 100));
+    drawPriceAxis(
+      shortCtx,
+      layout,
+      220,
+      56,
+      shortScale,
+      null,
+      layoutOptions,
+      "primary",
+      null,
+      null,
+    );
+    const shortCenters = vi.mocked(shortCtx.fillText).mock.calls.map((call) => call[2]);
+    expect(shortCenters.length).toBeLessThanOrEqual(2);
+    for (let i = 1; i < shortCenters.length; i += 1) {
+      expect(shortCenters[i]! - shortCenters[i - 1]!).toBeGreaterThanOrEqual(22);
+    }
   });
 });

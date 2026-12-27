@@ -51,6 +51,7 @@ import {
   drawPrimaryBgBands,
   drawPrimaryFootprintBars,
   drawPrimaryVolumeProfile,
+  drawSecondaryReferenceBands,
   drawSeriesMarkers,
   drawTradeConnectors,
   drawTradeLocationOverlay,
@@ -77,6 +78,7 @@ import type {
   PhaseOneBarColor,
   PhaseOneBgBand,
   PhaseOneFootprintBar,
+  PhaseOnePaneReferenceBand,
   PhaseOneReadoutBody,
   PhaseOneReadoutDetail,
   PhaseOneReadoutSeriesDetail,
@@ -84,7 +86,28 @@ import type {
   PhaseOneTradeConnector,
   PhaseOneVolumeProfile,
 } from "./chart-api-types";
-import type { ChartxVisualTheme } from "../../visual-theme";
+import { isChartxLightSurface, type ChartxVisualTheme } from "../../visual-theme";
+
+const DEFAULT_RSI_REFERENCE_BANDS: readonly PhaseOnePaneReferenceBand[] = Object.freeze([
+  Object.freeze({ upper: 70, lower: 30, midline: 50 }),
+]);
+
+const RSI_LABEL_PATTERN = /\brsi\b|rsi\s*\(|^rsi\d/i;
+
+function resolveEffectivePaneReferenceBands(
+  paneIndex: number,
+  paneSeries: readonly SeriesSourceLike[],
+  displayOptions: ChartDisplayOptionsLike | undefined,
+): readonly PhaseOnePaneReferenceBand[] {
+  const configured = displayOptions?.paneReferenceBands?.[paneIndex];
+  if (configured !== undefined) {
+    return configured;
+  }
+  const hasRsiSeries = paneSeries.some(
+    (source) => RSI_LABEL_PATTERN.test(source.label) || RSI_LABEL_PATTERN.test(source.id),
+  );
+  return hasRsiSeries ? DEFAULT_RSI_REFERENCE_BANDS : [];
+}
 
 type Layout = {
   width: number;
@@ -212,6 +235,7 @@ type ChartDisplayOptionsLike = {
   tradeConnectors?: readonly PhaseOneTradeConnector[];
   volumeProfile?: PhaseOneVolumeProfile | null;
   footprintBars?: readonly PhaseOneFootprintBar[];
+  paneReferenceBands?: Readonly<Record<number, readonly PhaseOnePaneReferenceBand[]>>;
 };
 
 type RendererRuntime = {
@@ -290,7 +314,7 @@ export function createChartRenderCoordinator(deps: {
   drawPaneLegend(
     context: CanvasRenderingContext2D,
     entries: readonly PhaseOneReadoutSeriesDetail[],
-    options: { background: string; border: string; text: string; font: string },
+    options: { background: string; border: string; text: string; font: string; maxWidth?: number },
   ): void;
   drawCrosshair(
     context: CanvasRenderingContext2D,
@@ -470,6 +494,7 @@ export function createChartRenderCoordinator(deps: {
         border: visualTheme.colors.paneLegendBorder,
         text: visualTheme.colors.paneLegendText,
         font: numericFont,
+        maxWidth: Math.max(0, snapshot.paneWidth - 16),
       });
       const localCrosshair = resolveLocalPanePoint(
         activePane?.id === pane.id ? activePane : null,
@@ -848,7 +873,7 @@ export function createChartRenderCoordinator(deps: {
             width: paneWidth,
             height: pane.height,
             columns: 8,
-            rows: 5,
+            rows: Math.max(2, Math.min(5, Math.floor(pane.height / 44))),
             lineColor: chartOptions.gridColor,
           });
 
@@ -1078,13 +1103,32 @@ export function createChartRenderCoordinator(deps: {
               drawingSnapGuide: drawingSnapGuide as never,
             });
             const panePriceScale = deps.getSecondaryScale(pane.id);
+            const paneReferenceBands = resolveEffectivePaneReferenceBands(
+              deps.getPaneIndex(pane.id),
+              paneSeries,
+              displayOptions,
+            );
             const { hasPriceScale, rangeMin } = applySecondaryPaneScaleUseCase({
               paneSeries: paneSeries as never,
               secondaryRows,
               paneHeight: pane.height,
               priceScale: panePriceScale,
               visibleRange: activeVisibleRange,
+              referenceBands: paneReferenceBands,
             });
+            if (hasPriceScale && panePriceScale !== undefined && paneReferenceBands.length > 0) {
+              drawSecondaryReferenceBands(
+                baseContext,
+                paneReferenceBands,
+                paneWidth,
+                pane.height,
+                panePriceScale,
+                {
+                  isLightSurface: isChartxLightSurface(visualTheme.colors.surface),
+                  textColor: visualTheme.colors.mutedText,
+                },
+              );
+            }
             renderSecondaryPaneContentUseCase({
               paneSeries,
               hasPriceScale,
@@ -1210,6 +1254,7 @@ export function createChartRenderCoordinator(deps: {
                   border: visualTheme.colors.paneLegendBorder,
                   text: visualTheme.colors.paneLegendText,
                   font: numericFont,
+                  maxWidth: Math.max(0, paneWidth - 16),
                 });
               },
               drawCrosshair: (localCrosshair) => {

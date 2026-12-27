@@ -18,6 +18,7 @@
     type PhaseOneMainSeriesApi,
     type PhaseOneMarkerGeometrySnapshot,
     type PhaseOnePaneEvent,
+    type PhaseOnePaneReferenceBand,
     type PhaseOnePriceLineApi,
     type PhaseOnePriceScaleMode,
     type PhaseOnePriceScaleState,
@@ -90,11 +91,15 @@
   } from "../public/market-chart-lifecycle";
   import {
     DEFAULT_CHARTX_VISUAL_THEME,
+    applyChartxMarketPolarity,
     resolveChartxMessages,
+    resolveChartxVisualTheme,
     resolveChartxVisualThemeFromElement,
     serializeChartxVisualThemeStyle,
     type ChartxLocale,
+    type ChartxMarketPolarity,
     type ChartxMessages,
+    type ChartxThemeInput,
     type ChartxThemeRevision,
     type ChartxVisualTheme,
   } from "../visual-theme";
@@ -145,7 +150,8 @@
     enableContextMenu?: boolean;
     readoutActions?: Snippet;
     rightDock?: Snippet;
-    theme?: ChartxVisualTheme;
+    theme?: ChartxThemeInput;
+    marketPolarity?: ChartxMarketPolarity;
     themeRevision?: ChartxThemeRevision;
     locale?: ChartxLocale;
     messages?: Partial<ChartxMessages>;
@@ -187,6 +193,7 @@
     readoutActions,
     rightDock,
     theme,
+    marketPolarity,
     themeRevision = 0,
     locale,
     messages,
@@ -259,7 +266,19 @@
   let mounted = false;
   let visualTheme = $state<ChartxVisualTheme>(DEFAULT_CHARTX_VISUAL_THEME);
   const visualMessages = $derived(resolveChartxMessages(locale, messages));
-  const explicitThemeStyle = $derived(theme === undefined ? "" : serializeChartxVisualThemeStyle(theme));
+  const resolvedExplicitTheme = $derived(resolveChartxVisualTheme(theme, marketPolarity));
+  const explicitThemeStyle = $derived(
+    resolvedExplicitTheme === undefined ? "" : serializeChartxVisualThemeStyle(resolvedExplicitTheme),
+  );
+  function resolveSurfaceVisualTheme(): ChartxVisualTheme {
+    if (resolvedExplicitTheme !== undefined) {
+      return resolvedExplicitTheme;
+    }
+    const base = canvasHost === undefined
+      ? DEFAULT_CHARTX_VISUAL_THEME
+      : resolveChartxVisualThemeFromElement(canvasHost, themeRevision);
+    return marketPolarity !== undefined ? applyChartxMarketPolarity(base, marketPolarity) : base;
+  }
   let appliedThemeRevision: ChartxThemeRevision | undefined;
   let lastDisplayMode: ReturnType<typeof resolvePhaseOneMarketChartDisplayMode> | null = null;
   let lastAppliedChartType: PhaseOneMainChartType = "candlestick";
@@ -1300,6 +1319,29 @@
     });
   }
 
+  const RSI_PANE_PATTERN = /\brsi\b|rsi\s*\(|^rsi\d/i;
+  const DEFAULT_RSI_BANDS: readonly PhaseOnePaneReferenceBand[] = Object.freeze([
+    Object.freeze({ upper: 70, lower: 30, midline: 50 }),
+  ]);
+
+  function buildPaneReferenceBandsMap(): Record<number, readonly PhaseOnePaneReferenceBand[]> {
+    const map: Record<number, readonly PhaseOnePaneReferenceBand[]> = {};
+    let paneIdx = resolveEffectiveVolumeVisible() ? 2 : 1;
+    for (const pane of resolveEffectiveIndicatorPanes()) {
+      if (pane.referenceBands !== undefined) {
+        map[paneIdx] = pane.referenceBands;
+      } else if (
+        RSI_PANE_PATTERN.test(pane.id) ||
+        RSI_PANE_PATTERN.test(pane.title) ||
+        pane.series.some((s) => RSI_PANE_PATTERN.test(s.label) || RSI_PANE_PATTERN.test(s.id))
+      ) {
+        map[paneIdx] = DEFAULT_RSI_BANDS;
+      }
+      paneIdx += 1;
+    }
+    return map;
+  }
+
   function applyModelDisplayOptions(): void {
     if (chart === null) {
       return;
@@ -1308,12 +1350,17 @@
     const computedCountdown = effectiveCountdown && lastBar !== undefined
       ? formatBarCountdown(lastBar.time, model.timeframeSeconds ?? null)
       : null;
+    const paneReferenceBands = buildPaneReferenceBandsMap();
+    const bandsSig = Object.entries(paneReferenceBands)
+      .map(([idx, bands]) => `${idx}:${bands.map((b) => `${b.upper}/${b.lower}/${b.midline ?? ""}`).join(",")}`)
+      .join(";");
     const sig = [
       effectiveSessionBreaks ? "1" : "0",
       effectiveLastPriceLine ? "1" : "0",
       effectiveCountdown ? "1" : "0",
       model.timeframeSeconds ?? "null",
       computedCountdown ?? "",
+      bandsSig,
     ].join("|");
     if (sig === lastAppliedDisplaySignature) {
       return;
@@ -1327,6 +1374,7 @@
         showCountdown: effectiveCountdown,
         timeframeSeconds: model.timeframeSeconds ?? null,
         countdownText: computedCountdown,
+        paneReferenceBands,
       },
     });
   }
@@ -2088,9 +2136,7 @@
     }
     lastRebuildSeriesKey = nextSeriesKey;
 
-    visualTheme = theme ?? (canvasHost === undefined
-      ? DEFAULT_CHARTX_VISUAL_THEME
-      : resolveChartxVisualThemeFromElement(canvasHost, themeRevision));
+    visualTheme = resolveSurfaceVisualTheme();
     appliedThemeRevision = visualTheme.revision;
     chart = createChartxPhaseOneChart(canvas);
     chart.applyVisualTheme(visualTheme);
@@ -2357,11 +2403,12 @@
   });
 
   $effect(() => {
-    const nextRevision = theme?.revision ?? themeRevision;
+    const nextExplicit = resolvedExplicitTheme;
+    const nextRevision =
+      nextExplicit?.revision ??
+      (marketPolarity !== undefined ? `${String(themeRevision)}:${marketPolarity}` : themeRevision);
     if (mounted && chart !== null && appliedThemeRevision !== nextRevision) {
-      visualTheme = theme ?? (canvasHost === undefined
-        ? DEFAULT_CHARTX_VISUAL_THEME
-        : resolveChartxVisualThemeFromElement(canvasHost, themeRevision));
+      visualTheme = resolveSurfaceVisualTheme();
       appliedThemeRevision = nextRevision;
       chart.applyVisualTheme(visualTheme);
     }
@@ -2674,36 +2721,64 @@
             <div class="drawing-toolbar-group">
               <button
                 type="button"
-                class="drawing-tool-chip"
+                class="drawing-tool-chip drawing-icon-chip"
                 class:active={Boolean(selectedDrawing.locked)}
                 data-drawing-action="lock"
                 title={selectedDrawing.locked ? visualMessages.drawingUnlock : visualMessages.drawingLock}
                 onclick={() => mutateSelectedDrawing({ locked: !selectedDrawing.locked })}
-              >{selectedDrawing.locked ? "🔒" : "🔓"}</button>
+              >
+                {#if selectedDrawing.locked}
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+                  </svg>
+                {:else}
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
+                  </svg>
+                {/if}
+              </button>
               <button
                 type="button"
-                class="drawing-tool-chip"
+                class="drawing-tool-chip drawing-icon-chip"
                 data-drawing-action="hide"
                 title={visualMessages.drawingHide}
                 onclick={() => mutateSelectedDrawing({ visible: false })}
-              >👁</button>
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4-6.5-4-6.5-4Z" />
+                  <circle cx="8" cy="8" r="1.8" />
+                </svg>
+              </button>
               {#if onDrawingCreate}
                 <button
                   type="button"
-                  class="drawing-tool-chip"
+                  class="drawing-tool-chip drawing-icon-chip"
                   data-drawing-action="clone"
                   title={visualMessages.drawingClone}
                   onclick={cloneSelectedDrawing}
-                >⧉</button>
+                >
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1" />
+                    <path d="M10.5 5.5V3.8A.8.8 0 0 0 9.7 3H3.8a.8.8 0 0 0-.8.8v5.9a.8.8 0 0 0 .8.8h1.7" />
+                  </svg>
+                </button>
               {/if}
               <button
                 type="button"
-                class="drawing-tool-chip danger"
+                class="drawing-tool-chip drawing-icon-chip danger"
                 data-drawing-action="delete"
                 disabled={Boolean(selectedDrawing.locked)}
                 title={visualMessages.drawingDelete}
                 onclick={deleteSelectedDrawing}
-              >🗑</button>
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 4.5h11" />
+                  <path d="M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5" />
+                  <path d="M4 4.5l.7 8.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-8.5" />
+                </svg>
+              </button>
             </div>
           </div>
         {/if}
@@ -3497,6 +3572,12 @@
     line-height: 1;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .drawing-icon-chip {
+    display: inline-grid;
+    place-items: center;
+    padding: 0 4px;
   }
 
   .drawing-tool-chip:hover:not(:disabled) {

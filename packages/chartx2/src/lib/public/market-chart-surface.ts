@@ -13,6 +13,7 @@ import type {
   PhaseOneMagnetMode,
   PhaseOneMainChartType,
   PhaseOneOverlayPlotStyle,
+  PhaseOnePaneReferenceBand,
   PhaseOnePriceScaleMode,
   PhaseOnePriceScaleState,
   PhaseOneSeriesMarker,
@@ -75,6 +76,8 @@ export interface PhaseOneMarketChartSurfaceIndicatorPane {
   configurable?: boolean;
   /** Whether the pane header shows move up/down reorder buttons (default `true`). */
   reorderable?: boolean;
+  /** Optional horizontal reference bands (e.g. RSI 70/30 overbought/oversold zone). */
+  referenceBands?: readonly PhaseOnePaneReferenceBand[];
   series: readonly PhaseOneMarketChartSurfaceIndicatorSeries[];
 }
 
@@ -604,6 +607,7 @@ export type MarketIntradayTimeshareModel = PhaseOneIntradayTimeshareModel;
 export type MarketChartOverlayLine = PhaseOneMarketChartOverlayLine;
 export type MarketChartIndicatorSeries = PhaseOneMarketChartSurfaceIndicatorSeries;
 export type MarketChartIndicatorPane = PhaseOneMarketChartSurfaceIndicatorPane;
+export type MarketChartReferenceBand = PhaseOnePaneReferenceBand;
 export type MarketChartPriceLine = PhaseOneMarketChartPriceLine;
 export type MarketChartDrawing = PhaseOneMarketChartDrawing;
 export type MarketChartBandFill = PhaseOneMarketChartBandFill;

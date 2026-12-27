@@ -6,6 +6,7 @@ import {
   type Coordinate,
 } from "../model";
 import type { PhaseOneMainSeriesRenderer } from "../model";
+import { WICK_COLOR } from "../views/chart-default-options";
 import {
   AreaRenderer,
   type AreaItem,
@@ -400,12 +401,15 @@ function drawCandlestickFamily(
     overrideColor: colorMap?.get(Math.floor(row.time)),
   }));
 
+  const useMatchedWick =
+    !hideWick && (options.wickColor === "match" || options.wickColor === WICK_COLOR);
   request.runtime.candlesRenderer.draw(request.context, {
     items,
     barWidth: request.barWidth,
     upColor: options.upColor,
     downColor: options.downColor,
     wickColor: hideWick ? "rgba(0, 0, 0, 0)" : options.wickColor,
+    matchBodyWickColor: useMatchedWick,
     bodyMode,
   });
 }

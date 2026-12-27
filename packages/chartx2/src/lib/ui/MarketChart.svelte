@@ -3,10 +3,12 @@
   import PhaseOneMarketChartSurface from "./PhaseOneMarketChartSurface.svelte";
   import {
     DARK_TERMINAL_CHARTX_VISUAL_THEME,
+    resolveChartxVisualTheme,
     type ChartxLocale,
+    type ChartxMarketPolarity,
     type ChartxMessages,
+    type ChartxThemeInput,
     type ChartxThemeRevision,
-    type ChartxVisualTheme,
   } from "../visual-theme";
   import type { PhaseOneChartOptions } from "../public/market";
   import type {
@@ -118,7 +120,8 @@
     showDrawingToolbar?: boolean;
     showPaneControls?: boolean;
     enableContextMenu?: boolean;
-    theme?: ChartxVisualTheme;
+    theme?: ChartxThemeInput;
+    marketPolarity?: ChartxMarketPolarity;
     themeRevision?: ChartxThemeRevision;
     locale?: ChartxLocale;
     messages?: Partial<ChartxMessages>;
@@ -196,7 +199,8 @@
     showDrawingToolbar = true,
     showPaneControls = true,
     enableContextMenu = true,
-    theme,
+    theme = "dark",
+    marketPolarity,
     themeRevision = 0,
     locale,
     messages,
@@ -273,11 +277,15 @@
   let cachedCandles: MarketBar[] = [];
   let cachedVolumes: MarketVolumePoint[] = [];
 
+  const resolvedTheme = $derived(
+    resolveChartxVisualTheme(theme, marketPolarity) ?? DARK_TERMINAL_CHARTX_VISUAL_THEME,
+  );
+
   const normalizedSeries = $derived.by(() => {
     const next = bars;
     const unit = timeUnit;
     const deriveVol = volume === undefined && showVolume;
-    const activeTheme = theme ?? DARK_TERMINAL_CHARTX_VISUAL_THEME;
+    const activeTheme = resolvedTheme;
     const upColor = activeTheme.colors.positive;
     const downColor = activeTheme.colors.negative;
     const colorsKey = `${upColor}|${downColor}`;
@@ -444,7 +452,8 @@
   {showDrawingToolbar}
   {showPaneControls}
   {enableContextMenu}
-  {theme}
+  theme={resolvedTheme}
+  {marketPolarity}
   {themeRevision}
   {locale}
   {messages}

@@ -40,7 +40,7 @@ export function createChartRenderCallbackOwner(deps: {
     drawPaneLegend: (
       context: CanvasRenderingContext2D,
       entries: readonly PhaseOneReadoutSeriesDetail[],
-      options: { background: string; border: string; text: string; font: string },
+      options: { background: string; border: string; text: string; font: string; maxWidth?: number },
     ) => {
       drawPaneLegend(context, entries, options);
     },

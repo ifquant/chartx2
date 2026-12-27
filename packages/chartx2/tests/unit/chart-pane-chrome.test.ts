@@ -134,7 +134,7 @@ describe("chart pane chrome use-case", () => {
     ]);
   });
 
-  it("draws pane legend chips for readout entries", () => {
+  it("draws weightless borderless pane legend entries and clamps width strictly left of the axis", () => {
     const { context, calls } = createContextRecorder();
 
     drawPaneLegend(context, [{
@@ -149,10 +149,20 @@ describe("chart pane chrome use-case", () => {
     expect(context.font).toBe("12px numeric");
     expect(context.textBaseline).toBe("top");
     expect(context.fillStyle).toBe("legend-text");
-    expect(context.strokeStyle).toBe("legend-border");
-    expect(calls).toContain("fillRect:10:8:72:18");
-    expect(calls).toContain("strokeRect:10.5:8.5:71:17");
-    expect(calls).toContain("arc:17:17:3");
-    expect(calls).toContain("fillText:Main 10.00:23:12");
+    expect(calls.some((c) => c.startsWith("fillRect:"))).toBe(false);
+    expect(calls.some((c) => c.startsWith("strokeRect:"))).toBe(false);
+    expect(calls).toContain("arc:10.5:12:2.5");
+    expect(calls).toContain("fillText:Main 10.00:17:7");
+
+    // Narrow 2x2 pane width: long legend truncates with ellipsis and skips overflowing entries.
+    const clamped = createContextRecorder();
+    drawPaneLegend(clamped.context, [
+      { id: "s1", label: "VERY_LONG_SYMBOL_NAME", kind: "line", value: 1, formattedValue: "3542.50", color: "#f00" },
+      { id: "s2", label: "SECOND_SERIES", kind: "line", value: 2, formattedValue: "100.00", color: "#00f" },
+    ], { background: "legend-bg", border: "legend-border", text: "legend-text", font: "12px numeric", maxWidth: 90 });
+
+    const textCalls = clamped.calls.filter((c) => c.startsWith("fillText:"));
+    expect(textCalls).toHaveLength(1);
+    expect(textCalls[0]).toContain("…");
   });
 });

@@ -6,6 +6,7 @@ import type {
   PhaseOneBandFill,
   PhaseOneBgBand,
   PhaseOneFootprintBar,
+  PhaseOnePaneReferenceBand,
   PhaseOneTradeConnector,
   PhaseOneVolumeProfile,
 } from "./chart-api-types";
@@ -394,6 +395,98 @@ function withAlpha(color: string, alpha: number): string {
 
 function toCoordinate(value: Coordinate | null): Coordinate {
   return (value ?? 0) as Coordinate;
+}
+
+export function drawSecondaryReferenceBands(
+  context: CanvasRenderingContext2D,
+  bands: readonly PhaseOnePaneReferenceBand[],
+  paneWidth: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  deps: {
+    isLightSurface: boolean;
+    textColor: string;
+  },
+): void {
+  if (bands.length === 0 || paneWidth <= 16 || paneHeight <= 16) {
+    return;
+  }
+
+  const defaultFill = deps.isLightSurface
+    ? "rgba(126, 87, 194, 0.06)"
+    : "rgba(126, 87, 194, 0.08)";
+  const defaultLine = deps.isLightSurface
+    ? "rgba(126, 87, 194, 0.42)"
+    : "rgba(126, 87, 194, 0.48)";
+  const defaultMidline = deps.isLightSurface
+    ? "rgba(126, 87, 194, 0.22)"
+    : "rgba(126, 87, 194, 0.24)";
+
+  context.save();
+  for (const band of bands) {
+    if (!Number.isFinite(band.upper) || !Number.isFinite(band.lower)) {
+      continue;
+    }
+    const rawYUpper = priceScale.priceToCoordinate(band.upper);
+    const rawYLower = priceScale.priceToCoordinate(band.lower);
+    if (rawYUpper === null || rawYLower === null || !Number.isFinite(rawYUpper) || !Number.isFinite(rawYLower)) {
+      continue;
+    }
+    const topY = Math.max(0, Math.min(rawYUpper, rawYLower));
+    const botY = Math.min(paneHeight, Math.max(rawYUpper, rawYLower));
+    if (botY > topY) {
+      context.fillStyle = band.fillColor ?? defaultFill;
+      context.fillRect(0, topY, paneWidth, botY - topY);
+    }
+
+    const dash =
+      band.lineStyle === "solid"
+        ? []
+        : band.lineStyle === "dotted"
+          ? [2, 3]
+          : [4, 4];
+    context.strokeStyle = band.lineColor ?? defaultLine;
+    context.lineWidth = 1;
+    context.setLineDash(dash);
+    for (const rawY of [rawYUpper, rawYLower]) {
+      if (rawY >= 0 && rawY <= paneHeight) {
+        const py = Math.round(rawY) + 0.5;
+        context.beginPath();
+        context.moveTo(0, py);
+        context.lineTo(paneWidth, py);
+        context.stroke();
+      }
+    }
+
+    if (band.midline !== undefined && Number.isFinite(band.midline)) {
+      const rawYMid = priceScale.priceToCoordinate(band.midline);
+      if (rawYMid !== null && Number.isFinite(rawYMid) && rawYMid >= 0 && rawYMid <= paneHeight) {
+        const py = Math.round(rawYMid) + 0.5;
+        context.strokeStyle = defaultMidline;
+        context.setLineDash([2, 4]);
+        context.beginPath();
+        context.moveTo(0, py);
+        context.lineTo(paneWidth, py);
+        context.stroke();
+      }
+    }
+
+    if (band.showLabels !== false && paneWidth >= 140 && paneHeight >= 54) {
+      context.setLineDash([]);
+      context.font = '9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      context.textAlign = "right";
+      context.textBaseline = "bottom";
+      context.fillStyle = band.lineColor ?? defaultLine;
+      if (rawYUpper >= 12 && rawYUpper <= paneHeight - 4) {
+        context.fillText(String(band.upper), paneWidth - 6, rawYUpper - 2);
+      }
+      context.textBaseline = "top";
+      if (rawYLower >= 4 && rawYLower <= paneHeight - 12) {
+        context.fillText(String(band.lower), paneWidth - 6, rawYLower + 2);
+      }
+    }
+  }
+  context.restore();
 }
 
 export function drawPrimaryBgBands(

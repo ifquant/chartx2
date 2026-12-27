@@ -1,5 +1,8 @@
 /** Host-neutral visual contract shared by chart DOM and canvas renderers. */
 export type ChartxThemeRevision = string | number;
+export type ChartxThemeMode = "dark" | "light";
+export type ChartxMarketPolarity = "cn" | "intl";
+export type ChartxThemeInput = ChartxThemeMode | ChartxVisualTheme;
 
 export type ChartxVisualTheme = Readonly<{
   revision: ChartxThemeRevision;
@@ -278,6 +281,130 @@ export const DARK_TERMINAL_CHARTX_VISUAL_THEME: ChartxVisualTheme = Object.freez
   }),
   metrics: Object.freeze({ controlHeight: "26px", rowHeight: "24px", radius: "3px" }),
 });
+
+/** Crisp light trading-floor theme preset (CN red-up / green-down default; switchable via marketPolarity). */
+export const LIGHT_TERMINAL_CHARTX_VISUAL_THEME: ChartxVisualTheme = Object.freeze({
+  revision: "light-terminal-v1",
+  colors: Object.freeze({
+    surface: "#ffffff",
+    paneSurface: "#f8fafc",
+    elevatedSurface: "#ffffff",
+    border: "#e2e8f0",
+    text: "#0f172a",
+    mutedText: "#64748b",
+    grid: "#e2e8f0",
+    axisText: "#334155",
+    axisLabelBackground: "rgba(255, 255, 255, 0.94)",
+    axisLabelBorder: "#cbd5e1",
+    axisActiveBackground: "#0f172a",
+    axisActiveText: "#ffffff",
+    crosshair: "rgba(15, 23, 42, 0.42)",
+    paneLegendBackground: "rgba(255, 255, 255, 0.78)",
+    paneLegendBorder: "rgba(226, 232, 240, 0.7)",
+    paneLegendText: "#1e293b",
+    magnetTagBackground: "#2563eb",
+    magnetTagBorder: "#2563eb",
+    magnetTagText: "#ffffff",
+    defaultMarker: "#2563eb",
+    focus: "#2563eb",
+    selection: "rgba(37, 99, 235, 0.14)",
+    positive: "#dc2626",
+    negative: "#16a34a",
+    bid: "#dc2626",
+    ask: "#16a34a",
+    primarySeries: "#2563eb",
+    secondarySeries: "#d97706",
+    warning: "#d97706",
+    error: "#dc2626",
+    info: "#2563eb",
+  }),
+  typography: Object.freeze({
+    uiFont: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', sans-serif",
+    numericFont: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    fontSize: "12px",
+  }),
+  metrics: Object.freeze({ controlHeight: "26px", rowHeight: "24px", radius: "3px" }),
+});
+
+/** Detects whether a CSS hex or rgb(a) surface color has light luminance. */
+export function isChartxLightSurface(surfaceColor: string): boolean {
+  const trimmed = surfaceColor.trim();
+  let r: number;
+  let g: number;
+  let b: number;
+  if (trimmed.startsWith("#")) {
+    const hex = trimmed.length === 4
+      ? `${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`
+      : trimmed.slice(1, 7);
+    if (hex.length !== 6) return false;
+    r = Number.parseInt(hex.slice(0, 2), 16);
+    g = Number.parseInt(hex.slice(2, 4), 16);
+    b = Number.parseInt(hex.slice(4, 6), 16);
+  } else {
+    const match = trimmed.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i);
+    if (!match) return false;
+    r = Number(match[1]);
+    g = Number(match[2]);
+    b = Number(match[3]);
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return false;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance >= 0.6;
+}
+
+const DARK_POLARITY_COLORS = Object.freeze({
+  cn: Object.freeze({ positive: "#f23645", negative: "#089981", bid: "#f23645", ask: "#089981" }),
+  intl: Object.freeze({ positive: "#089981", negative: "#f23645", bid: "#089981", ask: "#f23645" }),
+});
+
+const LIGHT_POLARITY_COLORS = Object.freeze({
+  cn: Object.freeze({ positive: "#dc2626", negative: "#16a34a", bid: "#dc2626", ask: "#16a34a" }),
+  intl: Object.freeze({ positive: "#089981", negative: "#f23645", bid: "#089981", ask: "#f23645" }),
+});
+
+/** Returns a frozen theme with CN (red-up/green-down) or Intl (green-up/red-down) market polarity applied. */
+export function applyChartxMarketPolarity(
+  theme: ChartxVisualTheme,
+  marketPolarity: ChartxMarketPolarity,
+): ChartxVisualTheme {
+  const isLight = isChartxLightSurface(theme.colors.surface);
+  const palette = isLight ? LIGHT_POLARITY_COLORS[marketPolarity] : DARK_POLARITY_COLORS[marketPolarity];
+  const revision = `${String(theme.revision)}:${marketPolarity}`;
+  return Object.freeze({
+    ...theme,
+    revision,
+    colors: Object.freeze({
+      ...theme.colors,
+      positive: palette.positive,
+      negative: palette.negative,
+      bid: palette.bid,
+      ask: palette.ask,
+    }),
+  });
+}
+
+/**
+ * Resolves a public theme input (`"dark" | "light"` preset name or explicit `ChartxVisualTheme`)
+ * combined with an optional `marketPolarity` (`"cn" | "intl"`).
+ * When `theme` is an explicit `ChartxVisualTheme` object and `marketPolarity` is omitted, the
+ * custom theme is returned untouched for 100% backward compatibility.
+ */
+export function resolveChartxVisualTheme(
+  theme?: ChartxThemeInput,
+  marketPolarity?: ChartxMarketPolarity,
+): ChartxVisualTheme | undefined {
+  if (theme === undefined) {
+    return undefined;
+  }
+  if (theme === "dark" || theme === "light") {
+    const base = theme === "light" ? LIGHT_TERMINAL_CHARTX_VISUAL_THEME : DARK_TERMINAL_CHARTX_VISUAL_THEME;
+    return applyChartxMarketPolarity(base, marketPolarity ?? "cn");
+  }
+  if (marketPolarity === undefined) {
+    return theme;
+  }
+  return applyChartxMarketPolarity(theme, marketPolarity);
+}
 
 export const CHARTX_VISUAL_CSS_VARIABLES = Object.freeze({
   surface: "--chartx-surface-canvas", paneSurface: "--chartx-surface-pane",

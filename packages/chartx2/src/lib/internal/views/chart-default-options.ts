@@ -12,6 +12,7 @@ import type {
   PhaseOneHistogramSeriesOptions,
   PhaseOneLineSeriesOptions,
   PhaseOneMovingAverageStudyOptions,
+  PhaseOnePaneReferenceBand,
   PhaseOnePriceLineOptions,
   PhaseOneTradeConnector,
   PhaseOneVolumeProfile,
@@ -106,6 +107,7 @@ export type RequiredDisplayOptions = {
   tradeConnectors: readonly PhaseOneTradeConnector[];
   volumeProfile: PhaseOneVolumeProfile | null;
   footprintBars: readonly PhaseOneFootprintBar[];
+  paneReferenceBands: Readonly<Record<number, readonly PhaseOnePaneReferenceBand[]>>;
 };
 
 export function createDefaultDisplayOptions(): RequiredDisplayOptions {
@@ -123,6 +125,7 @@ export function createDefaultDisplayOptions(): RequiredDisplayOptions {
     tradeConnectors: [],
     volumeProfile: null,
     footprintBars: [],
+    paneReferenceBands: {},
   };
 }
 

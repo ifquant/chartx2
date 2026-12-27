@@ -3,9 +3,13 @@ import {
   CHARTX_VISUAL_CSS_VARIABLES,
   DARK_TERMINAL_CHARTX_VISUAL_THEME,
   DEFAULT_CHARTX_VISUAL_THEME,
+  LIGHT_TERMINAL_CHARTX_VISUAL_THEME,
+  applyChartxMarketPolarity,
   createChartxVisualProvider,
+  isChartxLightSurface,
   mergeChartxMessages,
   resolveChartxMessages,
+  resolveChartxVisualTheme,
   resolveChartxVisualThemeFromStyle,
   serializeChartxVisualThemeStyle,
 } from "../../src/lib/visual-theme";
@@ -128,6 +132,43 @@ describe("chartx2 visual contract", () => {
     const css = serializeChartxVisualThemeStyle(DARK_TERMINAL_CHARTX_VISUAL_THEME);
     expect(css).toContain("--chartx-surface-canvas: #0b0e14");
     expect(css).toContain("--chartx-border: #222631");
+  });
+
+  it("resolves dark/light presets and cn/intl marketPolarity while keeping custom themes backward compatible", () => {
+    expect(LIGHT_TERMINAL_CHARTX_VISUAL_THEME.colors.surface).toBe("#ffffff");
+    expect(LIGHT_TERMINAL_CHARTX_VISUAL_THEME.colors.paneSurface).toBe("#f8fafc");
+    expect(LIGHT_TERMINAL_CHARTX_VISUAL_THEME.colors.grid).toBe("#e2e8f0");
+    expect(isChartxLightSurface("#ffffff")).toBe(true);
+    expect(isChartxLightSurface("#0b0e14")).toBe(false);
+
+    const darkCn = resolveChartxVisualTheme("dark", "cn")!;
+    expect(darkCn.colors.surface).toBe("#0b0e14");
+    expect(darkCn.colors.positive).toBe("#f23645");
+    expect(darkCn.colors.negative).toBe("#089981");
+
+    const darkIntl = resolveChartxVisualTheme("dark", "intl")!;
+    expect(darkIntl.colors.positive).toBe("#089981");
+    expect(darkIntl.colors.negative).toBe("#f23645");
+    expect(darkIntl.revision).not.toBe(darkCn.revision);
+
+    const lightCn = resolveChartxVisualTheme("light", "cn")!;
+    expect(lightCn.colors.surface).toBe("#ffffff");
+    expect(lightCn.colors.positive).toBe("#dc2626");
+    expect(lightCn.colors.negative).toBe("#16a34a");
+
+    const lightIntl = resolveChartxVisualTheme("light", "intl")!;
+    expect(lightIntl.colors.surface).toBe("#ffffff");
+    expect(lightIntl.colors.positive).toBe("#089981");
+    expect(lightIntl.colors.negative).toBe("#f23645");
+
+    // Backward compat: explicit ChartxVisualTheme object without marketPolarity stays untouched.
+    expect(resolveChartxVisualTheme(DEFAULT_CHARTX_VISUAL_THEME)).toBe(DEFAULT_CHARTX_VISUAL_THEME);
+
+    // Explicit ChartxVisualTheme with marketPolarity overrides up/down colors cleanly.
+    const customIntl = applyChartxMarketPolarity(DARK_TERMINAL_CHARTX_VISUAL_THEME, "intl");
+    expect(customIntl.colors.surface).toBe(DARK_TERMINAL_CHARTX_VISUAL_THEME.colors.surface);
+    expect(customIntl.colors.positive).toBe("#089981");
+    expect(customIntl.colors.negative).toBe("#f23645");
   });
 
   it("resolves locale-aware chart readout messages for zh-CN and en-US", () => {

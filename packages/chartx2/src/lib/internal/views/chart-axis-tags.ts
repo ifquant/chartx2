@@ -51,6 +51,8 @@ export type AxisTag = {
   y: number;
   maxWidth?: number;
   active?: boolean;
+  /** Render clean borderless floating tabular numerals without box fill/border. */
+  borderless?: boolean;
   backgroundColor?: string;
   borderColor?: string;
   textColor?: string;
@@ -77,13 +79,17 @@ export function drawPriceAxis(
   context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
   context.textBaseline = "middle";
 
-  const tickCount = clamp(Math.floor(paneHeight / 76), 3, 7);
+  const maxReadableTicks = Math.max(2, Math.floor(paneHeight / 28));
+  const desiredTicks = clamp(Math.floor(paneHeight / 64), 2, 7);
+  const tickCount = paneHeight < 36 ? 1 : Math.min(desiredTicks, maxReadableTicks);
   const paneLabelTop = layout.top + paneTop;
   const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
+  const verticalPad = paneHeight < 96 ? Math.min(10, paneHeight * 0.14) : Math.min(12, paneHeight * 0.06);
+  const spanHeight = Math.max(0, paneHeight - verticalPad * 2);
   const labels: AxisTag[] = Array.from({ length: tickCount }, (_, index) => {
-    const ratio = tickCount === 1 ? 0 : index / (tickCount - 1);
-    const tickY = paneHeight * ratio;
-    const price = priceScale.coordinateToPrice(tickY) ?? (range.maxValue() - range.length() * ratio);
+    const ratio = tickCount === 1 ? 0.5 : index / (tickCount - 1);
+    const tickY = verticalPad + spanHeight * ratio;
+    const price = priceScale.coordinateToPrice(tickY) ?? (range.maxValue() - range.length() * (tickY / Math.max(1, paneHeight)));
     const text =
       axisType === "volume"
         ? formatVolumeAxisLabel(price)
@@ -93,11 +99,19 @@ export function drawPriceAxis(
       x: resolvePriceAxisTagX(context, layout, options, text),
       y: resolvePriceAxisTagY(layout.top + paneTop + tickY, paneLabelTop, paneLabelBottom),
       maxWidth: resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition),
+      borderless: true,
     };
   });
 
+  // Strict vertical anti-collision pass: guarantees ordinary Y-axis labels never overlap even in short 2×2 subpanes.
+  let lastBottomY = Number.NEGATIVE_INFINITY;
+  const minVerticalGap = 4;
   for (const label of labels) {
+    if (label.y < lastBottomY + minVerticalGap) {
+      continue;
+    }
     drawAxisTag(context, label, options);
+    lastBottomY = label.y + AXIS_TAG_HEIGHT;
   }
 
   if (crosshair !== null) {
@@ -194,6 +208,7 @@ export function drawTimeAxis(
       text,
       x: tagX,
       y: layout.top + paneHeight + 8,
+      borderless: true,
     }, options);
     lastRightEdge = tagX + boxWidth;
   }
@@ -255,11 +270,19 @@ export function drawAxisTag(
   const boxWidth = Math.min(Math.ceil(textWidth + 12), tag.maxWidth ?? Number.POSITIVE_INFINITY);
   const boxHeight = AXIS_TAG_HEIGHT;
 
-  context.fillStyle = tag.backgroundColor ?? (tag.active ? options.axisActiveBackground : options.axisLabelBackground);
-  context.strokeStyle = tag.borderColor ?? (tag.active ? options.axisActiveBackground : options.axisLabelBorder);
-  context.lineWidth = 1;
-  context.fillRect(tag.x, tag.y, boxWidth, boxHeight);
-  context.strokeRect(tag.x + 0.5, tag.y + 0.5, boxWidth - 1, boxHeight - 1);
+  const isBorderless =
+    tag.borderless === true &&
+    !tag.active &&
+    tag.backgroundColor === undefined &&
+    tag.borderColor === undefined;
+
+  if (!isBorderless) {
+    context.fillStyle = tag.backgroundColor ?? (tag.active ? options.axisActiveBackground : options.axisLabelBackground);
+    context.strokeStyle = tag.borderColor ?? (tag.active ? options.axisActiveBackground : options.axisLabelBorder);
+    context.lineWidth = 1;
+    context.fillRect(tag.x, tag.y, boxWidth, boxHeight);
+    context.strokeRect(tag.x + 0.5, tag.y + 0.5, boxWidth - 1, boxHeight - 1);
+  }
   context.fillStyle = tag.textColor ?? (tag.active ? options.axisActiveText : options.axisTextColor);
   context.fillText(
     displayText,

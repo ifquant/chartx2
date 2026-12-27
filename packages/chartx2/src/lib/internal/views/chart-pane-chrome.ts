@@ -110,10 +110,35 @@ export function drawPaneVerticalCrosshair(
   context.restore();
 }
 
+function truncateLegendText(
+  context: CanvasRenderingContext2D,
+  text: string,
+  maxTextWidth: number,
+): string {
+  if (context.measureText(text).width <= maxTextWidth) {
+    return text;
+  }
+  const ellipsis = "…";
+  if (context.measureText(ellipsis).width > maxTextWidth) {
+    return "";
+  }
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (context.measureText(`${text.slice(0, mid)}${ellipsis}`).width <= maxTextWidth) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return low > 0 ? `${text.slice(0, low)}${ellipsis}` : "";
+}
+
 export function drawPaneLegend(
   context: CanvasRenderingContext2D,
   entries: readonly PhaseOneReadoutSeriesDetail[],
-  options: { background: string; border: string; text: string; font: string },
+  options: { background: string; border: string; text: string; font: string; maxWidth?: number },
 ): void {
   if (entries.length === 0) {
     return;
@@ -123,25 +148,43 @@ export function drawPaneLegend(
   context.font = options.font;
   context.textBaseline = "top";
 
-  let x = 10;
+  const startX = 8;
+  const maxX =
+    options.maxWidth !== undefined && Number.isFinite(options.maxWidth)
+      ? Math.max(startX, options.maxWidth)
+      : Number.POSITIVE_INFINITY;
+  const dotRadius = 2.5;
+  const dotGap = 9;
+  const itemGap = 12;
+
+  let x = startX;
   for (const entry of entries) {
-    const text = `${entry.label} ${entry.formattedValue}`;
-    const textWidth = context.measureText(text).width;
+    const remaining = maxX - x;
+    if (remaining < 24) {
+      break;
+    }
+    const rawText = `${entry.label} ${entry.formattedValue}`;
+    const availableTextWidth = remaining - dotGap;
+    const displayText = Number.isFinite(availableTextWidth)
+      ? truncateLegendText(context, rawText, availableTextWidth)
+      : rawText;
+    if (displayText === "") {
+      break;
+    }
+    const textWidth = context.measureText(displayText).width;
 
-    context.fillStyle = options.background;
-    context.strokeStyle = options.border;
-    context.lineWidth = 1;
-    context.fillRect(x, 8, textWidth + 22, 18);
-    context.strokeRect(x + 0.5, 8.5, textWidth + 21, 17);
-
+    // Weightless borderless TradingView-style inline legend (zero heavy box chrome).
     context.fillStyle = entry.color;
     context.beginPath();
-    context.arc(x + 7, 17, 3, 0, Math.PI * 2);
+    context.arc(x + dotRadius, 12, dotRadius, 0, Math.PI * 2);
     context.fill();
 
     context.fillStyle = options.text;
-    context.fillText(text, x + 13, 12);
-    x += textWidth + 30;
+    context.fillText(displayText, x + dotGap, 7);
+    x += dotGap + textWidth + itemGap;
+    if (displayText !== rawText) {
+      break;
+    }
   }
 
   context.restore();

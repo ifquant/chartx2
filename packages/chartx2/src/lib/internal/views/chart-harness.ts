@@ -872,7 +872,10 @@ export class PhaseOneChartHarness {
     replaceIfThemed(this.chartOptions, "axisActiveText", previous.axisActiveText, color.axisActiveText);
     replaceIfThemed(this.crosshairOptions, "lineColor", previous.crosshair, color.crosshair);
     replaceIfThemed(this.crosshairOptions, "pointColor", previous.focus, color.focus);
-    Object.assign(this.candlestickOptions, { upColor: color.positive, downColor: color.negative, wickColor: color.mutedText });
+    if (this.crosshairOptions.pointColor === "#101010") {
+      this.crosshairOptions.pointColor = color.focus;
+    }
+    Object.assign(this.candlestickOptions, { upColor: color.positive, downColor: color.negative, wickColor: "match" });
     Object.assign(this.barOptions, { upColor: color.positive, downColor: color.negative });
     Object.assign(this.lineOptions, { color: color.primarySeries, kagiYangColor: color.positive, kagiYinColor: color.negative });
     Object.assign(this.areaOptions, {
@@ -898,6 +901,10 @@ export class PhaseOneChartHarness {
       if (source.kind === "candlestick" || source.kind === "bar" || source.kind === "histogram" || source.kind === "volume") {
         replaceIfThemed(options, "upColor", previous.positive, color.positive);
         replaceIfThemed(options, "downColor", previous.negative, color.negative);
+        if (source.kind === "candlestick") {
+          replaceIfThemed(options, "wickColor", previous.mutedText, "match");
+          replaceIfThemed(options, "wickColor", "rgba(16, 16, 16, 0.72)", "match");
+        }
       } else if (source.kind === "line") {
         replaceIfThemed(options, "color", previous.primarySeries, color.primarySeries);
         replaceIfThemed(options, "kagiYangColor", previous.positive, color.positive);

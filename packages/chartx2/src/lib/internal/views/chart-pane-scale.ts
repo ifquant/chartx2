@@ -91,6 +91,7 @@ export function applySecondaryPaneScale(
     paneHeight: number;
     priceScale: PriceScale | undefined;
     visibleRange?: VisibleIndexRange | null;
+    referenceBands?: readonly { upper: number; lower: number }[];
   },
 ): {
   hasPriceScale: boolean;
@@ -102,6 +103,17 @@ export function applySecondaryPaneScale(
   for (const state of params.paneSeries) {
     const rows = params.secondaryRows.get(state.id) ?? [];
     range = mergeSourceRange(range, state, rows, params.visibleRange ?? null);
+  }
+
+  if (range !== null && params.referenceBands && params.referenceBands.length > 0) {
+    for (const band of params.referenceBands) {
+      if (Number.isFinite(band.lower) && Number.isFinite(band.upper)) {
+        const lo = Math.min(band.lower, band.upper);
+        const hi = Math.max(band.lower, band.upper);
+        const pad = Math.max(2, (hi - lo) * 0.12);
+        range = range.merge(new PriceRangeImpl(lo - pad, hi + pad));
+      }
+    }
   }
 
   if (params.priceScale !== undefined && range !== null) {

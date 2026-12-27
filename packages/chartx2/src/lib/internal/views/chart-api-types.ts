@@ -312,6 +312,16 @@ export type PhaseOneFootprintBar = {
 
 export type PhaseOneOverlayPlotStyle = "line" | "stepline" | "dots";
 
+export type PhaseOnePaneReferenceBand = {
+  upper: number;
+  lower: number;
+  midline?: number;
+  fillColor?: string;
+  lineColor?: string;
+  lineStyle?: PhaseOneDrawingLineStyle;
+  showLabels?: boolean;
+};
+
 export type PhaseOneChartOptions = {
   layout?: {
     backgroundColor?: string;
@@ -369,6 +379,7 @@ export type PhaseOneChartOptions = {
     tradeConnectors?: readonly PhaseOneTradeConnector[];
     volumeProfile?: PhaseOneVolumeProfile | null;
     footprintBars?: readonly PhaseOneFootprintBar[];
+    paneReferenceBands?: Readonly<Record<number, readonly PhaseOnePaneReferenceBand[]>>;
   };
 };
 

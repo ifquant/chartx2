@@ -119,6 +119,7 @@
     showPriceAxisPlusButton?: boolean;
     showDrawingToolbar?: boolean;
     showPaneControls?: boolean;
+    hideFooterBar?: boolean;
     enableContextMenu?: boolean;
     theme?: ChartxThemeInput;
     marketPolarity?: ChartxMarketPolarity;
@@ -198,6 +199,7 @@
     showPriceAxisPlusButton = true,
     showDrawingToolbar = true,
     showPaneControls = true,
+    hideFooterBar = false,
     enableContextMenu = true,
     theme = "dark",
     marketPolarity,
@@ -451,6 +453,7 @@
   {showPriceAxisPlusButton}
   {showDrawingToolbar}
   {showPaneControls}
+  {hideFooterBar}
   {enableContextMenu}
   theme={resolvedTheme}
   {marketPolarity}

@@ -26,6 +26,7 @@ import {
   drawTimeAxis,
   drawTimeAxisActiveTag,
   formatBarCountdown,
+  resolveLastPriceAxisTagY,
 } from "./chart-axis-tags";
 import {
   renderPrimaryPaneContent as renderPrimaryPaneContentUseCase,
@@ -567,7 +568,7 @@ export function createChartRenderCoordinator(deps: {
               firstState.priceScale,
               localCrosshair,
               axisOptions,
-              firstState.kind === "volume" ? "volume" : "primary",
+              firstState.kind === "volume" ? "volume" : "secondary",
               deps.getPriceAxisFormatter(),
             );
           }
@@ -1288,6 +1289,27 @@ export function createChartRenderCoordinator(deps: {
           hasPrimaryRows: primaryRows.length > 0,
           findPrimaryPane: (panes) => panes.find((pane) => pane.kind === "primary"),
           drawPrimaryAxis: (pane, localCrosshair) => {
+            const displayOpts = deps.getDisplayOptions?.();
+            const avoidTagYs: number[] = [];
+            if ((displayOpts?.showLastPriceLine ?? true) && primaryRows.length > 0) {
+              const lastRow = primaryRows[primaryRows.length - 1];
+              if (lastRow !== undefined && lastRow.value.length > 0) {
+                const lastClose = lastRow.value[3] ?? lastRow.value[0] ?? 0;
+                const lastTagY = resolveLastPriceAxisTagY(
+                  layout,
+                  pane.top,
+                  pane.height,
+                  primaryPriceScale,
+                  lastClose,
+                );
+                if (lastTagY !== null) {
+                  avoidTagYs.push(lastTagY);
+                  if (displayOpts?.showCountdown) {
+                    avoidTagYs.push(lastTagY + 17);
+                  }
+                }
+              }
+            }
             drawPriceAxis(
               baseContext,
               layout,
@@ -1311,6 +1333,7 @@ export function createChartRenderCoordinator(deps: {
                     magnetTagStyle,
                   )
                 : null,
+              avoidTagYs,
             );
             if (offscreen === null) {
               const displayOpts = deps.getDisplayOptions?.();
@@ -1367,7 +1390,7 @@ export function createChartRenderCoordinator(deps: {
               (state as SeriesSourceLike).priceScale,
               localCrosshair,
               axisOptions,
-              (state as SeriesSourceLike).kind === "volume" ? "volume" : "primary",
+              (state as SeriesSourceLike).kind === "volume" ? "volume" : "secondary",
               deps.getPriceAxisFormatter(),
               drawingOptions.magnetLabelVisible
                 && drawingSnapGuide?.paneId === pane.id

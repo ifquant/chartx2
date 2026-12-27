@@ -61,7 +61,21 @@
       internalMenuOpen = false;
     }
   }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !isMenuOpen) {
+      return;
+    }
+    event.preventDefault();
+    if (onToggleMenu) {
+      onToggleMenu();
+    } else {
+      internalMenuOpen = false;
+    }
+  }
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <div class="chartx-type-picker" bind:this={wrapEl}>
   <button
@@ -89,7 +103,10 @@
         : "调整非时间图型参数（砖格/等幅跨度/反转幅度）"}
       onclick={onToggleSettings}
     >
-      ⚙
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="2.2" />
+        <path d="M8 2.2v1.6M8 12.2v1.6M2.2 8h1.6M12.2 8h1.6M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9 11 5M5 11l-1.1 1.1" />
+      </svg>
     </button>
   {/if}
 
@@ -190,6 +207,8 @@
   }
 
   .chartx-type-trigger.gear {
+    display: inline-grid;
+    place-items: center;
     padding: 0 5px;
   }
 

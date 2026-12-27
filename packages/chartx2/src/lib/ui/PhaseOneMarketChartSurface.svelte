@@ -147,6 +147,7 @@
     showPriceAxisPlusButton?: boolean;
     showDrawingToolbar?: boolean;
     showPaneControls?: boolean;
+    hideFooterBar?: boolean;
     enableContextMenu?: boolean;
     readoutActions?: Snippet;
     rightDock?: Snippet;
@@ -189,6 +190,7 @@
     showPriceAxisPlusButton = true,
     showDrawingToolbar = true,
     showPaneControls = true,
+    hideFooterBar = false,
     enableContextMenu = true,
     readoutActions,
     rightDock,
@@ -2579,6 +2581,7 @@
   class:integrated={layout.chrome === "integrated"}
   class:compact={layout.density === "compact"}
   class:readout-top={layout.readoutPosition === "top"}
+  class:hide-footer={hideFooterBar}
   data-phase-one-market-chart-surface
   data-phase-one-market-chart-surface-chrome={layout.chrome}
   data-phase-one-market-chart-surface-density={layout.density}
@@ -2602,32 +2605,34 @@
   data-chartx-theme-revision={visualTheme.revision}
   style={explicitThemeStyle}
 >
-  <div class="readout" aria-label="Chart readout" data-phase-one-market-chart-readout>
-    <strong>{model.symbol}</strong>
-    <span>{model.timeframeLabel}</span>
-    {#if readoutDisplay === "inline"}
-      <span class="readout-time">{readout.time}</span>
-      {#if readoutMode === "timeshare"}
-        <span>{visualMessages.priceShort} {readout.price}</span>
-        <span>{visualMessages.averagePriceShort} {readout.averagePrice}</span>
-        <span>{visualMessages.volumeShort} {readout.volume}</span>
-      {:else}
-        <span>{visualMessages.open} {readout.open}</span>
-        <span>{visualMessages.high} {readout.high}</span>
-        <span>{visualMessages.low} {readout.low}</span>
-        <span>{visualMessages.close} {readout.close}</span>
-        <span>{visualMessages.volumeShort} {readout.volume}</span>
+  {#if !hideFooterBar}
+    <div class="readout" aria-label="Chart readout" data-phase-one-market-chart-readout>
+      <strong>{model.symbol}</strong>
+      <span>{model.timeframeLabel}</span>
+      {#if readoutDisplay === "inline"}
+        <span class="readout-time">{readout.time}</span>
+        {#if readoutMode === "timeshare"}
+          <span>{visualMessages.priceShort} {readout.price}</span>
+          <span>{visualMessages.averagePriceShort} {readout.averagePrice}</span>
+          <span>{visualMessages.volumeShort} {readout.volume}</span>
+        {:else}
+          <span>{visualMessages.open} {readout.open}</span>
+          <span>{visualMessages.high} {readout.high}</span>
+          <span>{visualMessages.low} {readout.low}</span>
+          <span>{visualMessages.close} {readout.close}</span>
+          <span>{visualMessages.volumeShort} {readout.volume}</span>
+        {/if}
       {/if}
-    {/if}
-    <span class="status">
-      {model.statusLabel ?? (activeDataLength === 0 ? visualMessages.noChartData : `${model.symbol} · ${model.timeframeLabel}`)}
-    </span>
-    {#if readoutActions}
-      <span class="readout-actions" data-phase-one-market-chart-readout-actions>
-        {@render readoutActions()}
+      <span class="status">
+        {model.statusLabel ?? (activeDataLength === 0 ? visualMessages.noChartData : `${model.symbol} · ${model.timeframeLabel}`)}
       </span>
-    {/if}
-  </div>
+      {#if readoutActions}
+        <span class="readout-actions" data-phase-one-market-chart-readout-actions>
+          {@render readoutActions()}
+        </span>
+      {/if}
+    </div>
+  {/if}
 
   <div
     class="surface-body"
@@ -3204,6 +3209,17 @@
 
   .market-chart-surface.integrated.compact.readout-top {
     grid-template-rows: 24px minmax(0, 1fr);
+  }
+
+  .market-chart-surface.hide-footer,
+  .market-chart-surface.compact.hide-footer,
+  .market-chart-surface.readout-top.hide-footer,
+  .market-chart-surface.integrated.compact.readout-top.hide-footer {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .market-chart-surface.hide-footer .surface-body {
+    grid-row: 1;
   }
 
   .canvas-host {

@@ -58,6 +58,57 @@ export type AxisTag = {
   textColor?: string;
 };
 
+export type AxisType = "primary" | "volume" | "secondary";
+
+type NumericRangeLike = {
+  minValue(): number;
+  maxValue(): number;
+  length(): number;
+};
+
+/** Formats subpane Y-axis ticks with uniform decimal precision across the entire pane range. */
+export function formatSubpaneAxisLabel(
+  value: number,
+  range: NumericRangeLike,
+): string {
+  const maxAbs = Math.max(Math.abs(range.minValue()), Math.abs(range.maxValue()));
+  if (maxAbs >= 1_000_000_000) {
+    return `${(value / 1_000_000_000).toFixed(1)}B`;
+  }
+  if (maxAbs >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1)}M`;
+  }
+  if (maxAbs >= 100_000) {
+    return `${(value / 1_000).toFixed(1)}K`;
+  }
+  const span = Math.abs(range.length());
+  const decimals =
+    span >= 200 ? 0 :
+    span >= 20 ? 1 :
+    span >= 2 ? 2 :
+    span >= 0.2 ? 3 :
+    4;
+  const fixed = value.toFixed(decimals);
+  // Avoid displaying "-0.0" or "-0"
+  return Number(fixed) === 0 ? (0).toFixed(decimals) : fixed;
+}
+
+export function resolveLastPriceAxisTagY(
+  layout: Layout,
+  paneTop: number,
+  paneHeight: number,
+  priceScale: PriceScale,
+  price: number,
+): number | null {
+  const y = priceScale.priceToCoordinate(price);
+  if (y === null || !Number.isFinite(y) || y < 0 || y > paneHeight) {
+    return null;
+  }
+  const paneLabelTop = layout.top + paneTop;
+  const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
+  return resolvePriceAxisTagY(layout.top + paneTop + y, paneLabelTop, paneLabelBottom);
+}
+
 export function drawPriceAxis(
   context: CanvasRenderingContext2D,
   layout: Layout,
@@ -66,9 +117,10 @@ export function drawPriceAxis(
   priceScale: PriceScale,
   crosshair: PanePoint | null,
   options: LayoutOptions,
-  axisType: "primary" | "volume",
+  axisType: AxisType,
   formatter: ((value: number) => string) | null,
   overlayTag: AxisTag | null = null,
+  avoidTagYs: readonly number[] = [],
 ): void {
   const range = priceScale.getPriceRange();
   if (range === null) {
@@ -78,6 +130,20 @@ export function drawPriceAxis(
   context.save();
   context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
   context.textBaseline = "middle";
+
+  const formatTick = (price: number): string => {
+    if (axisType === "volume") {
+      return formatVolumeAxisLabel(price);
+    }
+    const scaleFormatted = priceScale.formatValue(price);
+    if (scaleFormatted !== null) {
+      return scaleFormatted;
+    }
+    if (axisType === "secondary") {
+      return formatSubpaneAxisLabel(price, range);
+    }
+    return formatPriceAxisLabel(price, formatter);
+  };
 
   const maxReadableTicks = Math.max(2, Math.floor(paneHeight / 28));
   const desiredTicks = clamp(Math.floor(paneHeight / 64), 2, 7);
@@ -90,10 +156,7 @@ export function drawPriceAxis(
     const ratio = tickCount === 1 ? 0.5 : index / (tickCount - 1);
     const tickY = verticalPad + spanHeight * ratio;
     const price = priceScale.coordinateToPrice(tickY) ?? (range.maxValue() - range.length() * (tickY / Math.max(1, paneHeight)));
-    const text =
-      axisType === "volume"
-        ? formatVolumeAxisLabel(price)
-        : (priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter));
+    const text = formatTick(price);
     return {
       text,
       x: resolvePriceAxisTagX(context, layout, options, text),
@@ -103,11 +166,15 @@ export function drawPriceAxis(
     };
   });
 
-  // Strict vertical anti-collision pass: guarantees ordinary Y-axis labels never overlap even in short 2×2 subpanes.
+  // Strict vertical anti-collision pass: guarantees ordinary Y-axis labels never overlap each other or the live-price pill.
   let lastBottomY = Number.NEGATIVE_INFINITY;
   const minVerticalGap = 4;
+  const avoidRadius = 18;
   for (const label of labels) {
     if (label.y < lastBottomY + minVerticalGap) {
+      continue;
+    }
+    if (avoidTagYs.some((avoidY) => Math.abs(label.y - avoidY) <= avoidRadius)) {
       continue;
     }
     drawAxisTag(context, label, options);
@@ -117,10 +184,7 @@ export function drawPriceAxis(
   if (crosshair !== null) {
     const price = priceScale.coordinateToPrice(crosshair.y);
     if (price !== null) {
-      const text =
-        axisType === "volume"
-          ? formatVolumeAxisLabel(price)
-          : (priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter));
+      const text = formatTick(price);
       drawAxisTag(context, {
         text,
         x: resolvePriceAxisTagX(context, layout, options, text),
@@ -299,7 +363,7 @@ export function drawPriceAxisActiveTag(
   priceScale: PriceScale,
   crosshair: PanePoint | null,
   options: LayoutOptions,
-  axisType: "primary" | "volume",
+  axisType: AxisType,
   formatter: ((value: number) => string) | null,
 ): void {
   if (crosshair === null) {
@@ -311,10 +375,16 @@ export function drawPriceAxisActiveTag(
   }
   const paneLabelTop = layout.top + paneTop;
   const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
+  const range = priceScale.getPriceRange();
+  const scaleFormatted = priceScale.formatValue(price);
   const text =
     axisType === "volume"
       ? formatVolumeAxisLabel(price)
-      : (priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter));
+      : scaleFormatted !== null
+        ? scaleFormatted
+        : axisType === "secondary" && range !== null
+          ? formatSubpaneAxisLabel(price, range)
+          : formatPriceAxisLabel(price, formatter);
 
   context.save();
   context.font = options.numericFont ?? `${DEFAULT_CHARTX_VISUAL_THEME.typography.fontSize} ${DEFAULT_CHARTX_VISUAL_THEME.typography.numericFont}`;
@@ -394,14 +464,12 @@ export function drawLastPriceAxisTag(
   formatter: ((value: number) => string) | null,
   countdownText: string | null = null,
 ): void {
-  const y = priceScale.priceToCoordinate(price);
-  if (y === null || !Number.isFinite(y) || y < 0 || y > paneHeight) {
+  const tagY = resolveLastPriceAxisTagY(layout, paneTop, paneHeight, priceScale, price);
+  if (tagY === null) {
     return;
   }
   const paneLabelTop = layout.top + paneTop;
-  const paneLabelBottom = paneLabelTop + paneHeight - AXIS_TAG_HEIGHT;
   const text = priceScale.formatValue(price) ?? formatPriceAxisLabel(price, formatter);
-  const tagY = resolvePriceAxisTagY(layout.top + paneTop + y, paneLabelTop, paneLabelBottom);
   const maxWidth = resolvePriceAxisTagMaxWidth(layout, options.priceAxisPosition);
 
   context.save();

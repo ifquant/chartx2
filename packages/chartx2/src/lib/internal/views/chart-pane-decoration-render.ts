@@ -472,17 +472,29 @@ export function drawSecondaryReferenceBands(
     }
 
     if (band.showLabels !== false && paneWidth >= 140 && paneHeight >= 54) {
+      // Anchor labels on the left margin so they stay completely clear of the top-right pane controls (⚙ ×)
+      // and tuck the upper label cleanly below the top-left legend line when near the top of the pane.
       context.setLineDash([]);
       context.font = '9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      context.textAlign = "right";
-      context.textBaseline = "bottom";
+      context.textAlign = "left";
       context.fillStyle = band.lineColor ?? defaultLine;
-      if (rawYUpper >= 12 && rawYUpper <= paneHeight - 4) {
-        context.fillText(String(band.upper), paneWidth - 6, rawYUpper - 2);
+      if (rawYUpper >= 6 && rawYUpper <= paneHeight - 12) {
+        if (rawYUpper >= 30) {
+          context.textBaseline = "bottom";
+          context.fillText(String(band.upper), 8, rawYUpper - 2);
+        } else {
+          context.textBaseline = "top";
+          context.fillText(String(band.upper), 8, Math.max(22, rawYUpper + 2));
+        }
       }
-      context.textBaseline = "top";
-      if (rawYLower >= 4 && rawYLower <= paneHeight - 12) {
-        context.fillText(String(band.lower), paneWidth - 6, rawYLower + 2);
+      if (rawYLower >= 14 && rawYLower <= paneHeight - 4) {
+        if (rawYLower <= paneHeight - 14) {
+          context.textBaseline = "top";
+          context.fillText(String(band.lower), 8, rawYLower + 2);
+        } else {
+          context.textBaseline = "bottom";
+          context.fillText(String(band.lower), 8, rawYLower - 2);
+        }
       }
     }
   }

@@ -122,7 +122,6 @@
     color: var(--chartx-text-muted, #91a6ad);
     font-size: 10px;
     font-weight: 800;
-    text-transform: uppercase;
   }
 
   header strong {

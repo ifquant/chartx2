@@ -506,6 +506,28 @@
       }
     }
 
+    let minEquity = Infinity;
+    let maxEquity = -Infinity;
+    for (const bar of bars) {
+      if (bar.close < minEquity) minEquity = bar.close;
+      if (bar.close > maxEquity) maxEquity = bar.close;
+    }
+    for (const overlay of overlayLines) {
+      for (const pt of overlay.data) {
+        if (pt.value < minEquity) minEquity = pt.value;
+        if (pt.value > maxEquity) maxEquity = pt.value;
+      }
+    }
+    const equitySpan = Number.isFinite(minEquity) && Number.isFinite(maxEquity) ? maxEquity - minEquity : 0;
+    const equityPad =
+      equitySpan > 0
+        ? equitySpan * 0.1
+        : Math.max(1, Math.abs(Number.isFinite(maxEquity) ? maxEquity : 100) * 0.02);
+    const paddedEquityRange =
+      Number.isFinite(minEquity) && Number.isFinite(maxEquity)
+        ? { minValue: minEquity - equityPad, maxValue: maxEquity + equityPad }
+        : null;
+
     return {
       symbol: "NAV",
       timeframeLabel: "",
@@ -518,6 +540,7 @@
       showSessionBreaks: false,
       showCountdown: false,
       showLastPriceLine: true,
+      visiblePriceRange: paddedEquityRange,
       syncedCrosshairTime: syncedCrosshairTime ?? null,
       priceFormatter: (val: number) => {
         const abs = Math.abs(val);

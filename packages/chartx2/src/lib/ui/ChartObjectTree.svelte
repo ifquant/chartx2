@@ -106,12 +106,15 @@
             {#if ind.configurable !== false && onIndicatorSettings}
               <button
                 type="button"
-                class="chartx-tree-act"
+                class="chartx-tree-act chartx-tree-icon-act"
                 data-testid="{itemTestIdPrefix}-ind-settings-{ind.id}"
                 title={isEn ? "Indicator parameters" : "调整参数"}
                 onclick={() => onIndicatorSettings(ind.id)}
               >
-                ⚙
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="8" r="2.2" />
+                  <path d="M8 2.2v1.6M8 12.2v1.6M2.2 8h1.6M12.2 8h1.6M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9 11 5M5 11l-1.1 1.1" />
+                </svg>
               </button>
             {/if}
             {#if onIndicatorToggleVisibility}
@@ -180,7 +183,7 @@
               {@const alertOn = alertIdSet.has(d.id)}
               <button
                 type="button"
-                class="chartx-tree-act"
+                class="chartx-tree-act chartx-tree-icon-act"
                 class:alert-active={alertOn}
                 data-testid="{itemTestIdPrefix}-drawing-alert-{d.id}"
                 aria-pressed={alertOn}
@@ -189,20 +192,32 @@
                   : (isEn ? "Enable drawing breakout alert" : "开启画线突破条件预警")}
                 onclick={() => onDrawingToggleAlert(d.id)}
               >
-                ⚡
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 2 3.8 9h4.1L7 14l5.2-7H8.1L9 2Z" />
+                </svg>
               </button>
             {/if}
             {#if !d.readOnly && onDrawingToggleLock}
               <button
                 type="button"
-                class="chartx-tree-act"
+                class="chartx-tree-act chartx-tree-icon-act"
                 data-testid="{itemTestIdPrefix}-drawing-lock-{d.id}"
                 title={d.locked
                   ? (isEn ? "Unlock drawing" : "解锁画线")
                   : (isEn ? "Lock drawing" : "锁定画线")}
                 onclick={() => onDrawingToggleLock(d.id)}
               >
-                {d.locked ? "🔒" : "🔓"}
+                {#if d.locked}
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+                  </svg>
+                {:else}
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
+                  </svg>
+                {/if}
               </button>
             {/if}
             {#if onDrawingToggleVisibility}
@@ -361,6 +376,12 @@
     color: var(--chartx-text-primary, #d7dfeb);
     font-size: 10px;
     cursor: pointer;
+  }
+
+  .chartx-tree-icon-act {
+    display: inline-grid;
+    place-items: center;
+    padding: 0 4px;
   }
 
   .chartx-tree-act.danger:hover:not(:disabled) {
